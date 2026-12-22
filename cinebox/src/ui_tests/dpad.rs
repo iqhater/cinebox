@@ -796,7 +796,7 @@ fn check_map(name: &str, map: &Map) {
         return;
     }
 
-    let expected = std::fs::read_to_string(&path).unwrap_or_default();
+    let expected = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
     if expected == actual {
         return;
     }

@@ -10,8 +10,7 @@ pub(crate) use state::{
 
 use std::time::Duration;
 
-use cinebox_core::{MediaDetails, MediaKind, QualityBand, Store, StoreError, TmdbId, tmdb_image_url};
-use cinebox_torrserver::{AddSpec, TorrCard, encode_data};
+use cinebox_core::{MediaDetails, MediaKind, QualityBand, Store, StoreError, StreamBackend, TmdbId, tmdb_image_url};
 use egui::{Align, Layout, Rect, Ui, UiBuilder, Vec2, pos2};
 use egui_async::Bind;
 use futures_util::future::OptionFuture;
@@ -28,6 +27,7 @@ use crate::screens::play::PlaySource;
 use crate::screens::player::Played;
 use crate::services::Services;
 use crate::services::jobs::{self, JobError};
+use crate::services::streaming::{self, AddSpec};
 use crate::theme::Theme;
 use crate::widgets::drawer::Overlay;
 use crate::widgets::heading;
@@ -557,8 +557,8 @@ impl TorrentsScreen {
         if hit.magnet.is_empty() {
             return;
         }
-        if svc.settings.torrserver.url.trim().is_empty() {
-            state.files = FilesPane::Failed(needs_torrserver());
+        if !streaming::Server::configured(&svc.settings) {
+            state.files = FilesPane::Failed(needs_server(svc));
             return;
         }
 
@@ -568,15 +568,14 @@ impl TorrentsScreen {
         };
         let poster = tmdb_image_url(state.movie.poster_path.as_deref(), svc.settings.tmdb.poster_size.tmdb_path())
             .unwrap_or_default();
-        let card = self.details.as_ref().map(|details| TorrCard::from_details(details, &poster));
-        let spec = AddSpec {
-            link: hit.magnet.clone(),
-            title: state.movie.title.clone(),
+        let spec = AddSpec::new(
+            hit.magnet.clone(),
+            state.movie.title.clone(),
             poster,
-            category: category.to_owned(),
-            data: card.as_ref().map(encode_data).unwrap_or_default(),
-            save_to_db: svc.settings.torrserver.save_to_db,
-        };
+            category,
+            streaming::save_to_db(&svc.settings),
+        )
+        .with_details(self.details.as_ref());
         self.request_open(svc, spec);
     }
 
@@ -585,8 +584,8 @@ impl TorrentsScreen {
 
         let Some(spec) = state.pending_add.clone() else { return };
 
-        if svc.settings.torrserver.url.trim().is_empty() {
-            state.files = FilesPane::Failed(needs_torrserver());
+        if !streaming::Server::configured(&svc.settings) {
+            state.files = FilesPane::Failed(needs_server(svc));
             return;
         }
 
@@ -667,8 +666,13 @@ fn needs_parser() -> UserError {
     UserError::new(t!("torrents.need_parser")).fix(SettingsPage::Parser)
 }
 
-fn needs_torrserver() -> UserError {
-    UserError::new(t!("torrents.need_torrserver")).fix(SettingsPage::TorrServer)
+fn needs_server(svc: &Services) -> UserError {
+    let key = match svc.settings.streaming {
+        StreamBackend::TorrServer => "torrents.need_torrserver",
+        StreamBackend::Seedpipe => "torrents.need_seedpipe",
+    };
+
+    UserError::new(crate::i18n::tr(key)).fix(SettingsPage::TorrServer)
 }
 
 #[cfg(test)]

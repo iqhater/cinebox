@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Seedpipe as a streaming server next to TorrServer: in Settings > Torrent server choose Seedpipe and enter its address and `SEEDPIPE_TOKEN`. Torrent search, files, preload, playback, positions saved on the server, and Continue on other devices work through it.
+- With Continue on other devices on, torrents already in Seedpipe join Recently watched and positions from other devices resume playback, as with TorrServer. Seedpipe has no LAMPA card, so titles are matched by name and their title, original title, poster, and category are filled in.
+- The first-run wizard can set up Seedpipe as the streaming server.
+
+### Changed
+
+- The TorrServer settings category is now Torrent server and holds the choice of the streaming server.
+- For Seedpipe, Save torrents on the server also keeps the playback position: Seedpipe remembers positions only for saved torrents, so the separate Remember position on the server switch is gone for Seedpipe. Temporary torrents keep progress only on this device.
+- The speed test is hidden for Seedpipe, whose API has no equivalent.
+
 ## [0.12.1] - 2026-12-21
 
 ### Changed

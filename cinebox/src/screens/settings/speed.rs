@@ -1,13 +1,13 @@
-//! Live TorrServer throughput gauge.
+//! Live server throughput gauge.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use cinebox_torrserver::SpeedEvent;
 use egui::{Align2, Pos2, Sense, Shape, Stroke, Ui, pos2, vec2};
 use rust_i18n::t;
 
 use crate::i18n::errors::UserError;
 use crate::services::jobs::{self, JobError, TorrCtx};
+use crate::services::streaming::SpeedEvent;
 use crate::theme::{self, Theme};
 use crate::widgets::text;
 

@@ -1,9 +1,8 @@
-//! TorrServer preload wait: live percent meter + backdrop screen.
+//! Server preload wait: live percent meter + backdrop screen.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use cinebox_core::tmdb_image_url;
-use cinebox_torrserver::PreloadEvent;
 use egui::{Align2, CornerRadius, Rect, Ui, UiBuilder, pos2, vec2};
 use egui_async::Bind;
 use rust_i18n::t;
@@ -12,6 +11,7 @@ use crate::screens::torrents::TorrentFileRow;
 use crate::services::Services;
 use crate::services::images::ImageSlot;
 use crate::services::jobs::JobError;
+use crate::services::streaming::PreloadEvent;
 use crate::theme::{self, Theme};
 use crate::widgets::backdrop;
 

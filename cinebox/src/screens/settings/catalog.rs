@@ -1,6 +1,6 @@
 //! Settings categories and the field list the drawer renders.
 
-use cinebox_core::{DecodingMode, SecretString, Settings};
+use cinebox_core::{DecodingMode, SecretString, Settings, StreamBackend};
 use cinebox_player::Features;
 
 use crate::app::nav::SettingsPage;
@@ -54,6 +54,7 @@ pub(super) enum SelectId {
     Language,
     ParserKind,
     PosterSize,
+    StreamBackend,
 }
 
 pub(super) enum MultiSelectId {
@@ -98,6 +99,11 @@ pub(super) enum Field {
         label: &'static str,
         hint: Option<&'static str>,
         which: MultiSelectId,
+    },
+    /// `fields`, while the selected streaming backend is `backend`.
+    Backend {
+        backend: StreamBackend,
+        fields: &'static [Self],
     },
     /// `field`, while the player has what it sets.
     PlayerOnly {
@@ -172,8 +178,8 @@ const CATALOG: &[Category] = &[
     },
     Category {
         id: CategoryId::TorrServer,
-        title: "settings.torrserver",
-        subtitle: "settings.torrserver_hint",
+        title: "settings.torrent_server",
+        subtitle: "settings.server_hint",
         icon: ICON_CLOUD,
         fields: TORRSERVER,
     },
@@ -330,6 +336,17 @@ const PARSER: &[Field] = &[
 ];
 
 const TORRSERVER: &[Field] = &[
+    Field::Select {
+        id: "stream-backend",
+        label: "settings.server_backend",
+        hint: None,
+        which: SelectId::StreamBackend,
+    },
+    Field::Backend { backend: StreamBackend::TorrServer, fields: TORRSERVER_FIELDS },
+    Field::Backend { backend: StreamBackend::Seedpipe, fields: SEEDPIPE_FIELDS },
+];
+
+const TORRSERVER_FIELDS: &[Field] = &[
     Field::Text {
         label: "settings.url",
         hint: None,
@@ -387,6 +404,49 @@ const TORRSERVER: &[Field] = &[
     },
     Field::ProbeTorr,
     Field::SpeedTest,
+];
+
+const SEEDPIPE_FIELDS: &[Field] = &[
+    Field::Text {
+        label: "settings.url",
+        hint: None,
+        placeholder: "http://127.0.0.1:7373",
+        kind: InputKind::Url,
+        check: None,
+        get: |s| s.seedpipe.url.clone(),
+        set: |s, v| s.seedpipe.url = v,
+    },
+    Field::Secret {
+        label: "settings.seedpipe_token",
+        hint: Some("settings.seedpipe_token_hint"),
+        kind: InputKind::Raw,
+        check: None,
+        get: |s| s.seedpipe.token.clone(),
+        set: |s, v| s.seedpipe.token = v,
+    },
+    Field::Toggle {
+        label: "settings.save_torrents",
+        hint: Some("settings.seedpipe_save_torrents_hint"),
+        get: |s| s.seedpipe.save_to_db,
+        set: |s, v| s.seedpipe.save_to_db = v,
+        // Continuing elsewhere reads and writes positions of kept torrents.
+        forced: Some(|s| s.seedpipe.sync_history),
+    },
+    Field::Toggle {
+        label: "settings.wait_preload",
+        hint: Some("settings.wait_preload_hint"),
+        get: |s| s.seedpipe.wait_preload,
+        set: |s, v| s.seedpipe.wait_preload = v,
+        forced: None,
+    },
+    Field::Toggle {
+        label: "settings.continue_elsewhere",
+        hint: Some("settings.continue_elsewhere_hint"),
+        get: |s| s.seedpipe.sync_history,
+        set: |s, v| s.seedpipe.sync_history = v,
+        forced: None,
+    },
+    Field::ProbeTorr,
 ];
 
 const TMDB: &[Field] = &[

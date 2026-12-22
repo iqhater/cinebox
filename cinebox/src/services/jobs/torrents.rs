@@ -8,13 +8,12 @@ use cinebox_core::{
 };
 use cinebox_indexer::{Hit, SortMode, TorrentHit, infohash, sort_hits};
 use cinebox_tmdb::fetch_season_episodes;
-use cinebox_torrserver::{
-    ListedTorrent, OpenedFile, decode_data, file_display_name, is_foreign_timecode, merge_timecode, parse_file_episode,
-};
+use cinebox_torrserver::{decode_data, file_display_name, is_foreign_timecode, merge_timecode, parse_file_episode};
 use tracing::warn;
 
 use super::{JobError, OpenTarget, ParserCtx, TmdbCtx, TorrCtx};
 use crate::screens::torrents::{MovieBits, ReadyFiles, TorrentFileRow};
+use crate::services::streaming::{self, ListedTorrent, OpenedFile, OpenedTorrent, PreloadEvent};
 
 const HEX_DIGITS: &[u8; 16] = b"0123456789ABCDEF";
 
@@ -38,9 +37,9 @@ pub(crate) async fn load_torrents(
     let runtime = details.runtime_minutes;
     let raw = cinebox_indexer::search(parser.kind, &parser.url, &parser.api_key, &query, &parser.net).await?;
 
-    let started = cinebox_torrserver::list(&torr.server)
+    let started = streaming::list(&torr.server)
         .await
-        .inspect_err(|error| warn!(%error, "torrserver list failed; started tags unavailable"))
+        .inspect_err(|error| warn!(%error, "server list failed; started tags unavailable"))
         .unwrap_or_default();
 
     let hashes: Vec<String> = started.iter().map(|row| row.hash.clone()).collect();
@@ -64,7 +63,7 @@ pub(crate) async fn load_torrents(
         let server_only = started.iter().filter(|torrent| is_server_only(torrent, title, &linked, &hits));
 
         // Collected first: the filter reads `hits`, which the loop grows.
-        let extra: Vec<Hit> = server_only.map(server_hit).collect();
+        let extra: Vec<Hit> = server_only.map(|torrent| server_hit(torrent, torr.server.name())).collect();
 
         for hit in extra {
             hits.push(TorrentHit::new(hit, runtime, &hashes, &local_hashes));
@@ -100,16 +99,21 @@ fn is_server_only(torrent: &ListedTorrent, title: (MediaKind, TmdbId), linked: &
     !hits.iter().any(is_listed)
 }
 
-fn server_hit(torrent: &ListedTorrent) -> Hit {
+fn server_hit(torrent: &ListedTorrent, tracker: &str) -> Hit {
     let name = magnet_name(&torrent.title);
+    let magnet = if torrent.magnet.is_empty() {
+        format!("magnet:?xt=urn:btih:{}&dn={name}", torrent.hash)
+    } else {
+        torrent.magnet.clone()
+    };
 
     Hit {
         title: torrent.title.clone(),
-        tracker: String::from("TorrServer"),
+        tracker: tracker.to_owned(),
         size_bytes: torrent.size_bytes,
         seeders: 0,
         peers: 0,
-        magnet: format!("magnet:?xt=urn:btih:{}&dn={name}", torrent.hash),
+        magnet,
         published: String::new(),
     }
 }
@@ -135,7 +139,7 @@ fn magnet_name(title: &str) -> String {
 /// A magnet to add to TorrServer and the title its files belong to.
 #[derive(Debug)]
 pub(crate) struct OpenMagnet {
-    pub spec: cinebox_torrserver::AddSpec,
+    pub spec: streaming::AddSpec,
     pub movie: MovieBits,
     pub target: OpenTarget,
 }
@@ -176,7 +180,7 @@ pub(crate) async fn open_magnet(
     db: Option<Arc<Store>>,
 ) -> Result<ReadyFiles, JobError> {
     let OpenMagnet { spec, movie, target } = request;
-    let opened = cinebox_torrserver::open_magnet(&torr.server, &spec, torr.track_timecode).await?;
+    let opened = streaming::open_magnet(&torr.server, &spec, torr.track_timecode).await?;
 
     let is_serial = target.kind == MediaKind::Tv || movie.number_of_seasons.is_some();
     let catalog = season_catalog(&opened.files, is_serial, target.id, &tmdb, db.clone()).await;
@@ -342,7 +346,7 @@ async fn resume_timecode(
 }
 
 async fn decorate_files(
-    opened: cinebox_torrserver::OpenedTorrent,
+    opened: OpenedTorrent,
     movie: &MovieBits,
     hints: &EpisodeHints<'_>,
     timeline: Option<Timeline<'_>>,
@@ -415,16 +419,16 @@ async fn decorate_files(
 pub(crate) async fn wait_stream(
     torr: TorrCtx,
     file: StreamFile,
-    on_event: impl FnMut(cinebox_torrserver::PreloadEvent) + Send,
+    on_event: impl FnMut(PreloadEvent) + Send,
 ) -> Result<(), JobError> {
-    let target = cinebox_torrserver::PreloadTarget { file_path: &file.path, hash: &file.hash, index: file.id };
+    let target = streaming::PreloadTarget { file_path: &file.path, hash: &file.hash, index: file.id };
 
     if let Some(offset) = file.resume_bytes {
-        cinebox_torrserver::wait_preload_at_bytes(&torr.server, target, offset, on_event).await?;
+        streaming::wait_preload_at_bytes(&torr.server, target, offset, on_event).await?;
         return Ok(());
     }
 
-    cinebox_torrserver::wait_preload(&torr.server, target, on_event).await?;
+    streaming::wait_preload(&torr.server, target, on_event).await?;
 
     Ok(())
 }
@@ -432,7 +436,6 @@ pub(crate) async fn wait_stream(
 #[cfg(test)]
 mod tests {
     use cinebox_core::{Section, StoreError};
-    use cinebox_torrserver::OpenedTorrent;
 
     use super::*;
     use crate::services::db_block_on;
@@ -518,16 +521,19 @@ mod tests {
         let torrent = ListedTorrent {
             hash: "AB12".repeat(10),
             title: String::from("Дюна / Dune"),
+            original_title: String::new(),
             poster: String::new(),
             category: String::from("movie"),
             data: String::from(r#"{"movie":{"id":7}}"#),
             timestamp: 0,
             size_bytes: 10,
+            magnet: String::new(),
+            temporary: false,
             file_stats: Vec::new(),
         };
         let title = (MOVIE.kind, MOVIE.id);
 
-        let hit = server_hit(&torrent);
+        let hit = server_hit(&torrent, "TorrServer");
         let listed = TorrentHit::new(hit.clone(), None, &[], &[]);
 
         assert!(is_server_only(&torrent, title, &[], &[]));

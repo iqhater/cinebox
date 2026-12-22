@@ -5,6 +5,7 @@ pub(crate) mod images;
 pub(crate) mod jobs;
 pub(crate) mod library;
 pub(crate) mod settings_input;
+pub(crate) mod streaming;
 pub(crate) mod toasts;
 pub(crate) mod youtube;
 
@@ -232,10 +233,10 @@ impl Services {
         self.persist();
     }
 
-    /// Starts a sync with TorrServer when `sync_history` is on and none ran in the last `SYNC_INTERVAL`.
-    /// `now` is the egui time.
+    /// Starts a sync with the selected streaming server when `sync_history` is on and none ran in
+    /// the last `SYNC_INTERVAL`. `now` is the egui time.
     pub(crate) fn start_torrserver_sync(&mut self, now: f64) {
-        if !self.settings.torrserver.sync_history {
+        if !streaming::sync_history(&self.settings) {
             return;
         }
 

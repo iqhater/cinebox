@@ -141,6 +141,28 @@ impl fmt::Display for ParserKind {
     }
 }
 
+/// Torrent streaming server used by the app.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StreamBackend {
+    #[default]
+    TorrServer,
+    Seedpipe,
+}
+
+impl StreamBackend {
+    pub const ALL: &[Self] = &[Self::TorrServer, Self::Seedpipe];
+}
+
+impl fmt::Display for StreamBackend {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::TorrServer => "TorrServer",
+            Self::Seedpipe => "Seedpipe",
+        })
+    }
+}
+
 /// Video fit inside the window, mpv `keepaspect` / `panscan` / `video-zoom`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -460,6 +482,45 @@ impl TorrServerSettings {
     }
 }
 
+/// External Seedpipe category.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SeedpipeSettings {
+    pub url: String,
+
+    /// Bearer token; empty means none (loopback only).
+    pub token: SecretString,
+
+    /// Torrents stay in the Seedpipe library. Seedpipe refuses resume marks for temporary torrents,
+    /// so a kept torrent is what lets the server remember the playback position.
+    pub save_to_db: bool,
+
+    pub wait_preload: bool,
+
+    /// Torrents and positions other clients leave on the server show up here.
+    pub sync_history: bool,
+}
+
+impl Default for SeedpipeSettings {
+    fn default() -> Self {
+        Self {
+            url: String::from("http://127.0.0.1:7373"),
+            token: SecretString::default(),
+            save_to_db: true,
+            wait_preload: false,
+            sync_history: false,
+        }
+    }
+}
+
+impl SeedpipeSettings {
+    /// Seedpipe remembers positions only for kept torrents (a temporary torrent keeps none).
+    #[must_use]
+    pub fn tracks_position(&self) -> bool {
+        self.save_to_db || self.sync_history
+    }
+}
+
 /// TMDB category. API key is user-supplied.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -482,7 +543,9 @@ pub struct Settings {
     pub general: GeneralSettings,
     pub player: PlayerSettings,
     pub parser: ParserSettings,
+    pub streaming: StreamBackend,
     pub torrserver: TorrServerSettings,
+    pub seedpipe: SeedpipeSettings,
     pub tmdb: TmdbSettings,
 }
 
@@ -653,6 +716,9 @@ mod tests {
         assert_eq!(parsed.general.language, UiLanguage::Russian);
         assert!(parsed.general.use_system_proxy);
         assert_eq!(parsed.torrserver.url, "http://127.0.0.1:8090");
+        assert_eq!(parsed.streaming, StreamBackend::TorrServer);
+        assert_eq!(parsed.seedpipe.url, "http://127.0.0.1:7373");
+        assert!(parsed.seedpipe.save_to_db);
         assert!((parsed.player.volume - 90.0).abs() < f64::EPSILON);
 
         let uk: Settings = serde_json::from_str(r#"{"general":{"language":"ukrainian"}}"#)?;

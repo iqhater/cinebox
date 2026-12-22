@@ -39,7 +39,7 @@ use crate::platform::{MediaCommand, Orientation};
 use crate::screens::play::{PlayRequest, PlaySource, WatchCard};
 use crate::screens::torrents::TorrentFileRow;
 use crate::services::jobs::{self, JobError};
-use crate::services::{Services, db_block_on};
+use crate::services::{Services, db_block_on, streaming};
 use crate::theme::{self, Theme};
 use crate::widgets::flyout;
 
@@ -1162,21 +1162,13 @@ fn load_args(state: &PlayerState, svc: &Services) -> Result<LoadMedia, String> {
                 return Err(t!("common.failed").into_owned());
             };
 
-            let base = svc.settings.torrserver.url.as_str();
-            let path = file.path.as_str();
-            let file_id = file.id;
-            let flag = cinebox_torrserver::StreamFlag::Play;
-
-            let url = match cinebox_torrserver::stream_url(base, path, hash, file_id, flag) {
-                Ok(url) => url,
+            let server = streaming::Server::from_settings(&svc.settings);
+            let link = match streaming::stream_link(&server, hash, &file.path, file.id) {
+                Ok(link) => link,
                 Err(error) => return Err(stream_error(error)),
             };
 
-            let user = svc.settings.torrserver.username.as_str();
-            let pass = svc.settings.torrserver.password.expose();
-            let auth = cinebox_torrserver::basic_auth_header(user, pass);
-
-            Ok(LoadMedia { url, headers: auth.into_iter().collect(), audio: None, proxy: None, start: state.time })
+            Ok(LoadMedia { url: link.url, headers: link.headers, audio: None, proxy: None, start: state.time })
         }
     }
 }
@@ -1203,7 +1195,7 @@ impl PlayerScreen {
         self.taps = input::Taps::default();
         self.seek_mark = None;
 
-        let can_skip_preload = spec.source.is_youtube() || !svc.settings.torrserver.wait_preload;
+        let can_skip_preload = spec.source.is_youtube() || !streaming::wait_preload_enabled(&svc.settings);
 
         if can_skip_preload {
             self.phase = Some(PlayerPhase::Playing(PlayerState::from_spec(&spec)));
@@ -1742,7 +1734,7 @@ fn paint_subtitle(ui: &Ui, rect: Rect, text: &str, frame: &VideoFrame<'_>) {
     painter.galley(anchor, galley, frame.subtitle_fill);
 }
 
-fn stream_error(error: cinebox_torrserver::Error) -> String {
+fn stream_error(error: streaming::Error) -> String {
     let error = JobError::from(error);
     UserError::from(&error).summary()
 }

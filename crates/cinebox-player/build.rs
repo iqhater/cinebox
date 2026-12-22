@@ -194,10 +194,13 @@ fn copy_runtime_dlls(dir64: &Path) {
 
 fn profile_dir() -> PathBuf {
     let out = PathBuf::from(need(env::var("OUT_DIR"), "OUT_DIR"));
-    match out.ancestors().nth(3) {
-        Some(path) => path.to_path_buf(),
-        None => panic!("OUT_DIR is not in the expected cargo layout: {}", out.display()),
-    }
+    // Both layouts end at `target/<profile>/build/...`: the old one puts each unit under
+    // `build/<pkg>-<hash>/out`, the new one under `build/<pkg>/<hash>/out`.
+    let Some(profile) = out.ancestors().find(|dir| dir.ends_with("build")).and_then(Path::parent) else {
+        panic!("OUT_DIR is not in the expected cargo layout: {}", out.display());
+    };
+
+    profile.to_path_buf()
 }
 
 fn download(url: &str, dest: &Path) {

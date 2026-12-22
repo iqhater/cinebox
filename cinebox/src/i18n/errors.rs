@@ -55,6 +55,8 @@ impl From<&JobError> for UserError {
             JobError::Tmdb(error) => tmdb(error),
             JobError::Indexer(error) => indexer(error),
             JobError::TorrServer(error) => torrserver(error),
+            JobError::Seedpipe(error) => seedpipe(error),
+            JobError::Unsupported => brief("unsupported"),
             JobError::Youtube(error) => youtube(error),
             JobError::Skip(_) => Self::new(t!("error.skip")),
             JobError::Store(_) => Self::new(t!("error.store")),
@@ -108,6 +110,24 @@ fn torrserver(error: &cinebox_torrserver::Error) -> UserError {
         Error::EmptyLink | Error::EmptyHash => brief("torr_no_link"),
         Error::NotFound => brief("torr_not_found"),
         Error::NoData => brief("torr_no_data").hint(few_seeds),
+        Error::FilesTimeout => brief("torr_files_timeout").hint(few_seeds),
+        Error::PreloadTimeout => brief("torr_preload_timeout").hint(few_seeds),
+    }
+}
+
+fn seedpipe(error: &cinebox_seedpipe::Error) -> UserError {
+    use cinebox_seedpipe::Error;
+
+    let setup = SettingsPage::TorrServer;
+    let few_seeds = t!("error.few_seeds_hint");
+    match error {
+        Error::EmptyUrl => brief("seedpipe_no_url").fix(setup),
+        Error::Client(_) | Error::Request(_) => advised("seedpipe_offline").fix(setup),
+        Error::Http(401 | 403) => brief("seedpipe_rejected").fix(setup),
+        Error::Http(code) => http_status("Seedpipe", *code).fix(setup),
+        Error::EmptyStatus | Error::BadJson(_) => unexpected("Seedpipe").fix(setup),
+        Error::EmptyLink | Error::EmptyHash | Error::BadIndex => brief("torr_no_link"),
+        Error::NotFound => brief("seedpipe_not_found"),
         Error::FilesTimeout => brief("torr_files_timeout").hint(few_seeds),
         Error::PreloadTimeout => brief("torr_preload_timeout").hint(few_seeds),
     }
@@ -204,6 +224,14 @@ mod tests {
 
         assert_eq!(user.fix, None);
         assert!(user.hint.is_some());
+    }
+
+    #[test]
+    fn seedpipe_rejected_token_points_to_server_settings() {
+        let error = JobError::Seedpipe(cinebox_seedpipe::Error::Http(401));
+        let user = UserError::from(&error);
+
+        assert_eq!(user.fix, Some(SettingsPage::TorrServer));
     }
 
     #[test]

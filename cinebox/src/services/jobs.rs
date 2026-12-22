@@ -23,7 +23,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use cinebox_core::settings::TmdbSettings;
 use cinebox_core::{MediaKind, ParserKind, Settings, TmdbId};
 use cinebox_net::NetConfig;
-use cinebox_torrserver::Server;
+
+use crate::services::streaming;
 
 /// Job failures, one variant per backing service.
 ///
@@ -36,6 +37,10 @@ pub(crate) enum JobError {
     Indexer(#[from] cinebox_indexer::Error),
     #[error(transparent)]
     TorrServer(#[from] cinebox_torrserver::Error),
+    #[error(transparent)]
+    Seedpipe(#[from] cinebox_seedpipe::Error),
+    #[error("this streaming server does not support the operation")]
+    Unsupported,
     #[error(transparent)]
     Youtube(#[from] cinebox_youtube::Error),
     #[error(transparent)]
@@ -166,9 +171,9 @@ impl From<&Settings> for ParserCtx {
 /// Narrow snapshot of the TorrServer settings a job needs.
 #[derive(Clone)]
 pub(crate) struct TorrCtx {
-    pub server: Server,
+    pub server: streaming::Server,
 
-    /// Positions are read from `/viewed` (see `TorrServerSettings::is_tracking_position`).
+    /// Positions are read from the server (see `streaming::tracks_position`).
     pub track_timecode: bool,
 
     /// Torrents and positions other clients left on the server are taken in.
@@ -177,14 +182,21 @@ pub(crate) struct TorrCtx {
 
 impl From<&Settings> for TorrCtx {
     fn from(settings: &Settings) -> Self {
-        let torrserver = &settings.torrserver;
-        let server = Server {
-            url: torrserver.url.clone(),
-            username: torrserver.username.clone(),
-            password: torrserver.password.expose().to_owned(),
-        };
+        Self {
+            server: streaming::Server::from_settings(settings),
+            track_timecode: streaming::tracks_position(settings),
+            sync_history: streaming::sync_history(settings),
+        }
+    }
+}
 
-        Self { server, track_timecode: torrserver.is_tracking_position(), sync_history: torrserver.sync_history }
+impl From<streaming::Error> for JobError {
+    fn from(error: streaming::Error) -> Self {
+        match error {
+            streaming::Error::TorrServer(error) => Self::TorrServer(error),
+            streaming::Error::Seedpipe(error) => Self::Seedpipe(error),
+            streaming::Error::Unsupported => Self::Unsupported,
+        }
     }
 }
 

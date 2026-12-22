@@ -6,25 +6,28 @@ use super::types::{MATCH_RETRY, ServerMatch, age_secs, media_kind_from_key, medi
 use super::{Store, StoreError};
 
 impl Store {
-    /// Ties the sync tables to the server at `url`. A different server than last time empties them, so that
-    /// one server's torrents and positions never apply to another. `true` when they were emptied.
+    /// Ties the sync tables to the server identified by `origin` (backend and address). A different
+    /// server than last time empties them, so that one server's torrents and positions never apply to
+    /// another. `true` when they were emptied.
     ///
     /// # Errors
     ///
     /// Sqlite failures.
-    pub async fn bind_torrserver(&self, url: &str) -> Result<bool, StoreError> {
+    pub async fn bind_torrserver(&self, origin: &str) -> Result<bool, StoreError> {
         let mut tx = self.pool.begin().await?;
 
-        let origin = sqlx::query_scalar!("SELECT url FROM torrserver_origin WHERE id = 1");
-        let known = origin.fetch_optional(&mut *tx).await?;
+        let known =
+            sqlx::query_scalar!("SELECT url FROM torrserver_origin WHERE id = 1").fetch_optional(&mut *tx).await?;
 
-        if known.as_deref() == Some(url) {
+        if known.as_deref() == Some(origin) {
             return Ok(false);
         }
 
         sqlx::query!("DELETE FROM torrserver_match").execute(&mut *tx).await?;
         sqlx::query!("DELETE FROM torrserver_viewed_seen").execute(&mut *tx).await?;
-        sqlx::query!("INSERT OR REPLACE INTO torrserver_origin (id, url) VALUES (1, ?)", url).execute(&mut *tx).await?;
+        sqlx::query!("INSERT OR REPLACE INTO torrserver_origin (id, url) VALUES (1, ?)", origin)
+            .execute(&mut *tx)
+            .await?;
 
         tx.commit().await?;
 
@@ -171,15 +174,15 @@ mod tests {
     #[tokio::test]
     async fn another_server_empties_the_sync_tables() -> Result<(), StoreError> {
         let store = Store::memory().await?;
-        assert!(!store.bind_torrserver("http://home:8090").await?);
+        assert!(!store.bind_torrserver("torrserver|http://home:8090").await?);
 
         store.put_torrserver_match("aa", None).await?;
         store.put_viewed_seen("aa", 1, 300.0).await?;
 
-        assert!(!store.bind_torrserver("http://home:8090").await?);
+        assert!(!store.bind_torrserver("torrserver|http://home:8090").await?);
         assert_eq!(store.viewed_seen("aa").await?, vec![(1, 300.0)]);
 
-        assert!(store.bind_torrserver("http://public:8090").await?);
+        assert!(store.bind_torrserver("seedpipe|http://home:7373").await?);
         assert_eq!(store.viewed_seen("aa").await?, Vec::new());
         assert_eq!(store.torrserver_match("aa").await?, ServerMatch::Unknown);
 

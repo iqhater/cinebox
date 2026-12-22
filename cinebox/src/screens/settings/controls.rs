@@ -386,7 +386,7 @@ pub(super) fn clear_cache_row(ui: &mut Ui, theme: &Theme) -> bool {
     action_button(ui, theme, ICON_DELETE_SWEEP, t!("settings.clear_cache").as_ref(), false)
 }
 
-fn field_label(ui: &mut Ui, theme: &Theme, label: &str, hint: Option<&str>) {
+pub(super) fn field_label(ui: &mut Ui, theme: &Theme, label: &str, hint: Option<&str>) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = HINT_GAP;
         ui.label(text::field_label(theme, label));

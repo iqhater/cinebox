@@ -706,6 +706,7 @@ dependencies = [
  "cinebox-indexer",
  "cinebox-net",
  "cinebox-player",
+ "cinebox-seedpipe",
  "cinebox-skip",
  "cinebox-tmdb",
  "cinebox-torrserver",
@@ -808,6 +809,20 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "ureq",
+]
+
+[[package]]
+name = "cinebox-seedpipe"
+version = "0.12.1"
+dependencies = [
+ "cinebox-core",
+ "cinebox-net",
+ "httpmock",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

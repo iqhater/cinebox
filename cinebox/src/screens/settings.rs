@@ -6,7 +6,9 @@ mod speed;
 
 use std::convert::Infallible;
 
-use cinebox_core::{DecodingMode, HomeRowId, ParserKind, PosterSize, QualityBand, SecretString, UiLanguage};
+use cinebox_core::{
+    DecodingMode, HomeRowId, ParserKind, PosterSize, QualityBand, SecretString, StreamBackend, UiLanguage,
+};
 use cinebox_tmdb::ProxyInfo;
 use egui::Ui;
 use egui_async::Bind;
@@ -205,6 +207,14 @@ impl SettingsScreen {
             }
         });
 
+        if svc.settings.streaming == StreamBackend::Seedpipe
+            && svc.settings.seedpipe.sync_history
+            && !svc.settings.seedpipe.save_to_db
+        {
+            svc.settings.seedpipe.save_to_db = true;
+            persist = true;
+        }
+
         if !persist {
             return;
         }
@@ -213,6 +223,14 @@ impl SettingsScreen {
         if proxy_url.is_some_and(|before| before != svc.settings.tmdb.proxy_url) {
             self.probe_proxy(svc);
         }
+    }
+
+    fn paint_fields(&mut self, ui: &mut Ui, svc: &mut Services, theme: &Theme, fields: &[Field]) -> bool {
+        let mut changed = false;
+        for subfield in fields {
+            changed |= self.paint_field(ui, svc, theme, subfield);
+        }
+        changed
     }
 
     fn paint_field(&mut self, ui: &mut Ui, svc: &mut Services, theme: &Theme, field: &Field) -> bool {
@@ -262,6 +280,10 @@ impl SettingsScreen {
                 let labeled = Labeled { id, label: label_text.as_ref(), hint: hint_text.as_deref() };
                 paint_multiselect(ui, svc, theme, labeled, which)
             }
+            Field::Backend { backend, fields } if svc.settings.streaming == *backend => {
+                self.paint_fields(ui, svc, theme, fields)
+            }
+            Field::Backend { .. } => false,
             Field::PlayerOnly { needs, field } => {
                 if !needs(&svc.player_features()) {
                     return false;
@@ -376,6 +398,7 @@ fn paint_select(ui: &mut Ui, svc: &mut Services, theme: &Theme, field: Labeled<'
         }
         SelectId::ParserKind => select_row(ui, theme, field, &mut svc.settings.parser.kind, ParserKind::ALL),
         SelectId::PosterSize => select_row(ui, theme, field, &mut svc.settings.tmdb.poster_size, PosterSize::ALL),
+        SelectId::StreamBackend => select_row(ui, theme, field, &mut svc.settings.streaming, StreamBackend::ALL),
     }
 }
 

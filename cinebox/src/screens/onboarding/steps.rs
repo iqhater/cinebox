@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use cinebox_core::{ParserKind, SecretString, Settings, UiLanguage};
+use cinebox_core::{ParserKind, SecretString, Settings, StreamBackend, UiLanguage};
 use egui::{Color32, Id, OpenUrl, RichText, Ui};
 use egui_async::Bind;
 use egui_material_icons::MaterialIcon;
@@ -36,7 +36,10 @@ pub(super) fn is_set(step: Step, settings: &Settings) -> bool {
         Step::Language | Step::Screen | Step::Done => true,
         Step::Tmdb => settings.tmdb.keyless || !settings.tmdb.api_key.is_empty(),
         Step::Parser => !settings.parser.url.is_empty(),
-        Step::TorrServer => !settings.torrserver.url.is_empty(),
+        Step::TorrServer => match settings.streaming {
+            StreamBackend::TorrServer => !settings.torrserver.url.is_empty(),
+            StreamBackend::Seedpipe => !settings.seedpipe.url.is_empty(),
+        },
     }
 }
 
@@ -207,6 +210,23 @@ impl OnboardingScreen {
     }
 
     pub(super) fn torr_step(&mut self, ui: &mut Ui, svc: &mut Services, theme: &Theme) {
+        let backend_label = t!("settings.server_backend");
+        ui.label(text::field_label(theme, backend_label.as_ref()));
+        if chips::single_row(ui, theme, &mut svc.settings.streaming, StreamBackend::ALL, |kind| kind.to_string()) {
+            svc.persist();
+            self.check_torr(svc);
+        }
+
+        ui.add_space(12.0);
+        match svc.settings.streaming {
+            StreamBackend::TorrServer => self.torrserver_step(ui, svc, theme),
+            StreamBackend::Seedpipe => self.seedpipe_step(ui, svc, theme),
+        }
+
+        probe_status(ui, theme, &mut self.probes.torr);
+    }
+
+    fn torrserver_step(&mut self, ui: &mut Ui, svc: &mut Services, theme: &Theme) {
         self.found_header(ui, svc, theme);
         if let Some(url) = found_torrserver(ui, theme, &mut self.discovery, svc) {
             svc.settings.torrserver.url = url;
@@ -234,8 +254,30 @@ impl OnboardingScreen {
         if self.show_torr_auth {
             self.torr_auth(ui, svc, theme);
         }
+    }
 
-        probe_status(ui, theme, &mut self.probes.torr);
+    fn seedpipe_step(&mut self, ui: &mut Ui, svc: &mut Services, theme: &Theme) {
+        ui.add_space(16.0);
+        section(ui, theme, &t!("wizard.manual"));
+        let url = svc.settings.seedpipe.url.clone();
+        let label = t!("settings.url");
+        let spec = Input::url(&label, "seedpipe-url", "http://127.0.0.1:7373");
+        let draft = edit(ui, theme, &spec, &url);
+        if let Some(url) = changed_value(draft, InputKind::Url, &url) {
+            svc.settings.seedpipe.url = url;
+            svc.persist();
+            self.check_torr(svc);
+        }
+
+        let token = svc.settings.seedpipe.token.expose().to_owned();
+        let token_label = t!("settings.seedpipe_token");
+        let token_spec = Input::password(&token_label, "seedpipe-token");
+        let token_draft = edit(ui, theme, &token_spec, &token);
+        if let Some(token) = changed_value(token_draft, InputKind::Raw, &token) {
+            svc.settings.seedpipe.token = SecretString::from(token);
+            svc.persist();
+            self.check_torr(svc);
+        }
     }
 
     fn torr_auth(&mut self, ui: &mut Ui, svc: &mut Services, theme: &Theme) {
@@ -267,9 +309,10 @@ impl OnboardingScreen {
         let torr = readiness(is_set(Step::TorrServer, settings), &mut self.probes.torr);
 
         ui.spacing_mut().item_spacing.y = 10.0;
+        let server = settings.streaming.to_string();
         summary_row(ui, theme, "TMDB", tmdb);
         summary_row(ui, theme, &t!("settings.parser"), parser);
-        summary_row(ui, theme, "TorrServer", torr);
+        summary_row(ui, theme, &server, torr);
     }
 
     /// "Found nearby" with a button to search again.

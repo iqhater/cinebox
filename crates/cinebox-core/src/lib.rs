@@ -33,6 +33,6 @@ pub use presets::{ParserPreset, ServicePresets, TmdbPreset, TorrPresets};
 pub use section::Section;
 pub use settings::{
     DecodingMode, GeneralSettings, Overscan, ParserKind, ParserSettings, PlayerSettings, PosterSize, QualityBand,
-    SecretString, Settings, SettingsError, SettingsStore, SkipSegmentsSettings, TorrServerSettings, UiLanguage,
-    VideoScale,
+    SecretString, SeedpipeSettings, Settings, SettingsError, SettingsStore, SkipSegmentsSettings, StreamBackend,
+    TorrServerSettings, UiLanguage, VideoScale,
 };

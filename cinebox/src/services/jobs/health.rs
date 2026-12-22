@@ -9,11 +9,12 @@ use cinebox_net::NetConfig;
 use tracing::warn;
 
 use super::{JobError, ParserCtx, TmdbCtx, TorrCtx};
+use crate::services::streaming::{self, SpeedEvent};
 
 pub(crate) async fn ping_torrserver(torr: TorrCtx) -> Result<String, JobError> {
-    let echo = cinebox_torrserver::echo(&torr.server).await?;
+    let ping = streaming::ping(&torr.server).await?;
 
-    Ok(echo)
+    Ok(ping)
 }
 
 pub(crate) async fn ping_parser(parser: ParserCtx) -> Result<String, JobError> {
@@ -71,10 +72,7 @@ pub(crate) async fn probe_tmdb_proxy(proxy_url: String, net: NetConfig) -> Optio
     cinebox_tmdb::probe_proxy(&proxy_url, &net).await
 }
 
-pub(crate) async fn speed_test(
-    torr: TorrCtx,
-    on_event: impl FnMut(cinebox_torrserver::SpeedEvent) + Send,
-) -> Result<f64, JobError> {
-    let report = cinebox_torrserver::speed_test(&torr.server, on_event).await?;
-    Ok(report.megabits_per_sec())
+pub(crate) async fn speed_test(torr: TorrCtx, on_event: impl FnMut(SpeedEvent) + Send) -> Result<f64, JobError> {
+    let mbps = streaming::speed_test(&torr.server, on_event).await?;
+    Ok(mbps)
 }

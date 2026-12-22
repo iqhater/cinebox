@@ -8,6 +8,7 @@ members = [
     "crates/cinebox-tmdb",
     "crates/cinebox-indexer",
     "crates/cinebox-torrserver",
+    "crates/cinebox-seedpipe",
     "crates/cinebox-player",
     "crates/cinebox-youtube",
     "crates/cinebox-skip",
@@ -31,6 +32,7 @@ cinebox-net = { path = "crates/cinebox-net" }
 cinebox-tmdb = { path = "crates/cinebox-tmdb" }
 cinebox-indexer = { path = "crates/cinebox-indexer" }
 cinebox-torrserver = { path = "crates/cinebox-torrserver" }
+cinebox-seedpipe = { path = "crates/cinebox-seedpipe" }
 cinebox-player = { path = "crates/cinebox-player" }
 cinebox-youtube = { path = "crates/cinebox-youtube" }
 cinebox-skip = { path = "crates/cinebox-skip" }

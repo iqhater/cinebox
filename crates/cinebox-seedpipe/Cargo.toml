@@ -1,0 +1,26 @@
+[package]
+name = "cinebox-seedpipe"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Seedpipe HTTP client (library, files, streams, resume)"
+
+[dependencies]
+cinebox-core.workspace = true
+cinebox-net.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { version = "1.54.2", features = ["time"] }
+
+[dev-dependencies]
+httpmock.workspace = true
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true

@@ -7,6 +7,7 @@ use tracing::warn;
 
 use crate::services::Services;
 use crate::services::jobs;
+use crate::services::streaming;
 
 use super::{PlayerPhase, PlayerScreen};
 
@@ -92,7 +93,7 @@ impl PlayerScreen {
         };
 
         let key = WatchKey { kind: card.kind, id: card.id, season: entry.season, episode: entry.episode };
-        let track = svc.settings.torrserver.is_tracking_position();
+        let track = streaming::tracks_position(&svc.settings);
 
         let db_job = svc.db.clone().map(|db| {
             let history_hash = hash.clone();
@@ -129,7 +130,7 @@ impl PlayerScreen {
 
         let torr = jobs::TorrCtx::from(&svc.settings);
         self.viewed_job.request(async move {
-            cinebox_torrserver::viewed_set(&torr.server, &hash, file_id, time).await.map_err(jobs::JobError::from)
+            streaming::viewed_set(&torr.server, &hash, file_id, time, duration).await.map_err(jobs::JobError::from)
         });
 
         db_job

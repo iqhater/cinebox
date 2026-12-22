@@ -2,10 +2,10 @@
 
 use cinebox_core::{MediaDetails, MediaKind, QualityBand, Section, TmdbId};
 use cinebox_indexer::{SortMode, TorrentFilter, TorrentHit, filtered_hits, sort_hits};
-use cinebox_torrserver::AddSpec;
 use rust_i18n::t;
 
 use crate::i18n::errors::UserError;
+use crate::services::streaming::AddSpec;
 use crate::theme;
 use crate::widgets::lazy_rows::LazyRows;
 

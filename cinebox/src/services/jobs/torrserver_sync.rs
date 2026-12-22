@@ -14,14 +14,12 @@ use cinebox_core::{
 };
 use cinebox_indexer::{name_candidates, parse_title};
 use cinebox_tmdb::{SearchKind, SearchQuery, TitleMatch, fetch_title_matches};
-use cinebox_torrserver::{
-    FileStat, ListedTorrent, MetaSpec, TorrCard, Viewed, decode_data, is_foreign_timecode, parse_file_episode,
-    set_meta, stored_files, with_card,
-};
+use cinebox_torrserver::{TorrCard, decode_data, is_foreign_timecode, parse_file_episode, stored_files, with_card};
 use tracing::warn;
 
 use super::{JobError, TmdbCtx, TorrCtx, load_media};
 use crate::screens::play::WatchCard;
+use crate::services::streaming::{self, FileStat, ListedTorrent, MetaSpec, Viewed};
 
 /// A sync starts at most this often.
 pub(crate) const SYNC_INTERVAL: Duration = Duration::from_mins(2);
@@ -76,9 +74,10 @@ impl<'a> SyncPass<'a> {
         let Some((kind, id)) = self.title_of(torrent, card.as_ref()).await? else { return Ok(()) };
 
         let details = cached_media(self.tmdb, self.db, kind, id).await?;
+        let server_card = TorrCard::from_details(&details, &torrent.poster);
 
-        if card.is_none() {
-            self.write_card(torrent, &details).await;
+        if needs_meta(&self.torr.server, torrent, card.is_some(), &server_card) {
+            self.write_card(torrent, &details, &server_card).await;
         }
 
         let latest = self.import_positions(torrent, positions, kind, id).await?;
@@ -144,17 +143,24 @@ impl<'a> SyncPass<'a> {
         Ok(Some(None))
     }
 
-    /// Puts a card into a torrent's `data` that has none. A failure only costs other clients the card.
-    async fn write_card(&self, torrent: &ListedTorrent, details: &MediaDetails) {
-        let card = TorrCard::from_details(details, &torrent.poster);
-        let data = with_card(&torrent.data, &card);
+    /// Puts a card into a torrent's `data` that has none, or fills the title fields on Seedpipe.
+    /// A failure only costs other clients the card.
+    async fn write_card(&self, torrent: &ListedTorrent, details: &MediaDetails, card: &TorrCard) {
+        let data = with_card(&torrent.data, card);
         let title = if torrent.title.is_empty() { details.title.as_str() } else { torrent.title.as_str() };
         let poster = if torrent.poster.is_empty() { card.img.as_str() } else { torrent.poster.as_str() };
         let category = if torrent.category.is_empty() { card.category() } else { torrent.category.as_str() };
-        let meta = MetaSpec { hash: &torrent.hash, title, poster, category, data: &data };
+        let meta = MetaSpec {
+            hash: &torrent.hash,
+            title,
+            original_title: card.original_title.as_str(),
+            poster,
+            category,
+            data: &data,
+        };
 
-        if let Err(error) = set_meta(&self.torr.server, meta).await {
-            warn!(%error, hash = torrent.hash, "failed to write a card to a torrserver torrent");
+        if let Err(error) = streaming::set_meta(&self.torr.server, meta).await {
+            warn!(%error, hash = torrent.hash, "failed to write metadata to a server torrent");
         }
     }
 
@@ -171,7 +177,7 @@ impl<'a> SyncPass<'a> {
         }
 
         let seen = self.db.viewed_seen(&torrent.hash).await?;
-        let stored = stored_files(&torrent.data);
+        let stored: Vec<FileStat> = stored_files(&torrent.data).into_iter().map(FileStat::from).collect();
         let files = if torrent.file_stats.is_empty() { stored.as_slice() } else { torrent.file_stats.as_slice() };
 
         let mut imports = Vec::new();
@@ -181,7 +187,7 @@ impl<'a> SyncPass<'a> {
                 continue;
             }
 
-            let Some(key) = watch_key(kind, id, files, row.file_index) else {
+            let Some(key) = watch_key(kind, id, files, row.file_index, row.path.as_deref()) else {
                 continue;
             };
 
@@ -248,13 +254,13 @@ pub(crate) async fn sync_from_server(
         return Ok(SyncOutcome::default());
     }
 
-    db.bind_torrserver(&torr.server.url).await?;
+    db.bind_torrserver(&torr.server.key()).await?;
 
-    let torrents = cinebox_torrserver::list(&torr.server).await?;
-    let viewed = cinebox_torrserver::viewed_all(&torr.server).await?;
+    let torrents = streaming::list(&torr.server).await?;
+    let viewed = streaming::viewed_all(&torr.server).await?;
     let mut pass = SyncPass::new(&torr, &tmdb, &db);
 
-    for torrent in &torrents {
+    for torrent in torrents.iter().filter(|torrent| !torrent.temporary) {
         let rows = viewed.iter().filter(|row| row.hash.eq_ignore_ascii_case(&torrent.hash));
         let positions: Vec<&Viewed> = rows.collect();
 
@@ -280,6 +286,24 @@ async fn cached_media(tmdb: &TmdbCtx, db: &Arc<Store>, kind: MediaKind, id: Tmdb
     let details = load_media(tmdb.clone(), kind, id, Some(Arc::clone(db))).await?;
 
     Ok(*details)
+}
+
+/// Whether the torrent lacks metadata the sync can fill: the Lampa card on TorrServer,
+/// or the title fields Seedpipe stores instead of a card.
+fn needs_meta(server: &streaming::Server, torrent: &ListedTorrent, has_card: bool, card: &TorrCard) -> bool {
+    if has_card {
+        return false;
+    }
+
+    match server {
+        streaming::Server::TorrServer(_) => true,
+        streaming::Server::Seedpipe(_) => {
+            (torrent.title.is_empty() && !card.title.is_empty())
+                || (torrent.original_title.is_empty() && !card.original_title.is_empty())
+                || (torrent.poster.is_empty() && !card.img.is_empty())
+                || torrent.category.is_empty()
+        }
+    }
 }
 
 /// Where to look a torrent up, from its category or, without one, its name.
@@ -322,13 +346,13 @@ fn comparable(text: &str) -> String {
 }
 
 /// The local key of a torrent file: the movie itself, or the episode its path names.
-fn watch_key(kind: MediaKind, id: TmdbId, files: &[FileStat], file_index: i32) -> Option<WatchKey> {
+fn watch_key(kind: MediaKind, id: TmdbId, files: &[FileStat], file_index: i32, path: Option<&str>) -> Option<WatchKey> {
     if kind != MediaKind::Tv {
         return Some(WatchKey { kind, id, season: None, episode: None });
     }
 
-    let file = files.iter().find(|file| file.id == file_index)?;
-    let parsed = parse_file_episode(&file.path, true);
+    let listed = files.iter().find(|file| file.id == file_index).map(|file| file.path.as_str());
+    let parsed = parse_file_episode(path.or(listed)?, true);
     let episode = parsed.episode?;
 
     Some(WatchKey { kind, id, season: parsed.season, episode: Some(episode) })
@@ -390,10 +414,10 @@ mod tests {
     fn a_show_file_is_keyed_by_its_episode() {
         let files = [FileStat { id: 2, path: String::from("Show/Show.S02E05.mkv"), length: 1 }];
 
-        let key = watch_key(MediaKind::Tv, TmdbId::new(5), &files, 2);
+        let key = watch_key(MediaKind::Tv, TmdbId::new(5), &files, 2, None);
 
         assert_eq!(key, Some(WatchKey { kind: MediaKind::Tv, id: TmdbId::new(5), season: Some(2), episode: Some(5) }));
-        assert_eq!(watch_key(MediaKind::Tv, TmdbId::new(5), &files, 3), None);
+        assert_eq!(watch_key(MediaKind::Tv, TmdbId::new(5), &files, 3, None), None);
     }
 
     #[test]
@@ -401,7 +425,7 @@ mod tests {
         let path = "Kabushikigaisha Magilumiere 2 [WEB-DL 1080p]/Kabushikigaisha Magilumiere 2 - 07 [1080p].mkv";
         let files = [FileStat { id: 1, path: path.to_owned(), length: 1 }];
 
-        let key = watch_key(MediaKind::Tv, TmdbId::new(5), &files, 1);
+        let key = watch_key(MediaKind::Tv, TmdbId::new(5), &files, 1, None);
 
         assert_eq!(key, Some(WatchKey { kind: MediaKind::Tv, id: TmdbId::new(5), season: Some(2), episode: Some(7) }));
     }
