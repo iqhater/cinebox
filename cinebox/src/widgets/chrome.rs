@@ -77,10 +77,16 @@ pub(crate) fn header(ui: &mut Ui, theme: &Theme, header: Header, search: &mut Se
                 if profile.is_desktop_window() {
                     window_buttons(ui, theme);
                 }
-                let look = if settings_open { ChromeLook::Lit } else { ChromeLook::Plain };
-                let settings = chrome_btn(ui, theme, ICON_SETTINGS, t!("nav.settings").as_ref(), look);
-                if settings.clicked() {
-                    action = Some(NavAction::OpenSettings);
+                // The desktop side rail carries settings; the TV bar and bar-only screens keep the button here.
+                let settings_in_rail = profile.is_desktop_window() && screen.shows_rail();
+                let mut settings_id = None;
+                if !settings_in_rail {
+                    let look = if settings_open { ChromeLook::Lit } else { ChromeLook::Plain };
+                    let settings = chrome_btn(ui, theme, ICON_SETTINGS, t!("nav.settings").as_ref(), look);
+                    if settings.clicked() {
+                        action = Some(NavAction::OpenSettings);
+                    }
+                    settings_id = Some(settings.id);
                 }
 
                 let remaining = ui.available_size();
@@ -90,7 +96,11 @@ pub(crate) fn header(ui: &mut Ui, theme: &Theme, header: Header, search: &mut Se
                 }
 
                 let [field, mic] = search::stop_ids();
-                focus::group(ui.ctx(), vec![field, mic, settings.id], field);
+                let mut stops = vec![field, mic];
+                if let Some(id) = settings_id {
+                    stops.push(id);
+                }
+                focus::group(ui.ctx(), stops, field);
             });
         });
     });

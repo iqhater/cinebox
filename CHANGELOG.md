@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The TorrServer settings category is now Torrent server and holds the choice of the streaming server.
 - For Seedpipe, Save torrents on the server also keeps the playback position: Seedpipe remembers positions only for saved torrents, so the separate Remember position on the server switch is gone for Seedpipe. Temporary torrents keep progress only on this device.
 - The speed test is hidden for Seedpipe, whose API has no equivalent.
+- On the desktop the settings button moved from the title bar to the bottom of the side menu; the settings panel still opens on the right.
 
 ## [0.12.1] - 2026-12-21
 

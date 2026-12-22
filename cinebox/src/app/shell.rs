@@ -68,7 +68,11 @@ impl App {
                 chrome::header(ui, theme, bar, &mut self.search_bar)
             };
 
-            let rail = if with_rail { navigation(ui, rail_body, theme, screen.rail_entry()) } else { None };
+            let rail = if with_rail {
+                navigation(ui, rail_body, theme, screen.rail_entry(), self.settings_screen.is_open())
+            } else {
+                None
+            };
             let content = self.content(ui, screen, theme, with_rail);
 
             focus::set_content(ui.ctx(), content.rect);
@@ -78,7 +82,6 @@ impl App {
             }
 
             let settings = self.settings_screen.ui(ui, &mut self.services, theme);
-            let rail = rail.map(NavAction::OpenRail);
 
             actions = WindowActions { chrome: settings.or(rail).or(header), screen: content.action };
         });
@@ -165,11 +168,17 @@ fn content_margin(ctx: &Context, screen: Screen, theme: &Theme, with_rail: bool)
 }
 
 /// The TV and desktop side rail, or on a phone its bottom bar or slim rail.
-fn navigation(ui: &Ui, body: Rect, theme: &Theme, active: Option<RailEntry>) -> Option<RailEntry> {
+fn navigation(
+    ui: &Ui,
+    body: Rect,
+    theme: &Theme,
+    active: Option<RailEntry>,
+    is_settings_open: bool,
+) -> Option<NavAction> {
     match platform::compact(ui.ctx()) {
-        None => rail::show(ui, body, theme, active),
-        Some(Compact::Narrow) => compact_nav::bottom_bar(ui, theme, active),
-        Some(Compact::Short) => compact_nav::slim_rail(ui, body, theme, active),
+        None => rail::show(ui, body, theme, active, is_settings_open),
+        Some(Compact::Narrow) => compact_nav::bottom_bar(ui, theme, active).map(NavAction::OpenRail),
+        Some(Compact::Short) => compact_nav::slim_rail(ui, body, theme, active).map(NavAction::OpenRail),
     }
 }
 

@@ -47,8 +47,9 @@ fn header_harness_with(screen: Screen, settings_open: bool, search: SearchBar) -
 }
 
 #[test]
-fn home_header_settings_click_opens_settings() {
-    let mut harness = header_harness(Screen::Home);
+fn media_header_settings_click_opens_settings() {
+    let screen = Screen::Media { kind: cinebox_core::MediaKind::Movie, id: cinebox_core::TmdbId::new(1) };
+    let mut harness = header_harness(screen);
     harness.get_by_role_and_label(Role::Button, t!("nav.settings").as_ref()).click();
 
     harness.run();

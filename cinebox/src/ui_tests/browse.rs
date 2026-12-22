@@ -6,7 +6,7 @@ use egui_kittest::kittest::Queryable;
 use egui_material_icons::icons::ICON_LOCAL_MOVIES;
 use rust_i18n::t;
 
-use crate::app::nav::RailEntry;
+use crate::app::nav::{NavAction, RailEntry};
 use crate::theme::Theme;
 use crate::widgets::button::{self, ExpandingIcon};
 use crate::widgets::lists::{self, MenuPick};
@@ -49,14 +49,28 @@ fn harness<T: 'static>(
 fn collapsed_rail_item_is_clickable_by_its_label() {
     let mut harness = harness(|ui, theme| {
         let body = ui.max_rect();
-        rail::show(ui, body, theme, Some(RailEntry::Home))
+        rail::show(ui, body, theme, Some(RailEntry::Home), false)
     });
     harness.run();
 
     harness.get_by_role_and_label(Role::Button, t!("rail.anime").as_ref()).click();
     harness.run();
 
-    assert_eq!(harness.state().out, Some(RailEntry::Section(Section::Anime)));
+    assert_eq!(harness.state().out, Some(NavAction::OpenRail(RailEntry::Section(Section::Anime))));
+}
+
+#[test]
+fn rail_settings_item_opens_settings() {
+    let mut harness = harness(|ui, theme| {
+        let body = ui.max_rect();
+        rail::show(ui, body, theme, Some(RailEntry::Home), false)
+    });
+    harness.run();
+
+    harness.get_by_role_and_label(Role::Button, t!("nav.settings").as_ref()).click();
+    harness.run();
+
+    assert_eq!(harness.state().out, Some(NavAction::OpenSettings));
 }
 
 #[test]

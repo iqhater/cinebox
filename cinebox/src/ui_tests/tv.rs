@@ -1185,7 +1185,7 @@ fn rail_and_page_ui(ui: &mut egui::Ui, state: &mut TvState) {
 
     let body = Rect::from_min_max(pos2(0.0, 40.0), pos2(640.0, 360.0));
     let movies = RailEntry::Section(cinebox_core::Section::Movies);
-    let _ = rail::show(ui, body, &theme, Some(movies));
+    drop(rail::show(ui, body, &theme, Some(movies), false));
 
     let tile = Rect::from_min_size(pos2(260.0, 120.0), vec2(120.0, 80.0));
     ui.put(tile, |ui: &mut egui::Ui| button::add(ui, &theme, "Tile", Opts::secondary(vec2(120.0, 80.0))));
