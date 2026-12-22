@@ -1185,7 +1185,8 @@ fn rail_and_page_ui(ui: &mut egui::Ui, state: &mut TvState) {
 
     let body = Rect::from_min_max(pos2(0.0, 40.0), pos2(640.0, 360.0));
     let movies = RailEntry::Section(cinebox_core::Section::Movies);
-    drop(rail::show(ui, body, &theme, Some(movies), false));
+    let rail_state = rail::RailState { active: Some(movies), ..rail::RailState::default() };
+    drop(rail::show(ui, body, &theme, rail_state));
 
     let tile = Rect::from_min_size(pos2(260.0, 120.0), vec2(120.0, 80.0));
     ui.put(tile, |ui: &mut egui::Ui| button::add(ui, &theme, "Tile", Opts::secondary(vec2(120.0, 80.0))));
@@ -1450,9 +1451,7 @@ fn draw_torrents(ui: &mut egui::Ui, state: &mut TorrentsTv) {
         return;
     }
 
-    let screen = Screen::Torrents { kind: DUNE.kind, id: DUNE.id };
-    let bar = chrome::Header { screen, is_settings_open: false, back_x: None };
-    drop(chrome::header(ui, &state.theme, bar, &mut state.search));
+    drop(chrome::header(ui, &state.theme, false, &mut state.search));
 
     let margin = egui::Margin::same(24);
     let content = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
@@ -1496,7 +1495,7 @@ fn dune() -> MediaDetails {
 }
 
 #[test]
-fn right_along_the_header_over_torrents_reaches_settings() {
+fn right_along_the_header_over_torrents_stays_in_the_header() {
     let mut harness = torrents_harness();
 
     press(&mut harness, Key::ArrowDown);
@@ -1504,9 +1503,9 @@ fn right_along_the_header_over_torrents_reaches_settings() {
     assert!(search_focused(&harness), "Up from the page enters the header at the search field");
 
     press(&mut harness, Key::ArrowRight);
-    assert!(focused(&harness, t!("search.voice").as_ref()), "the microphone is next to the field");
+    let mic = t!("search.voice");
+    assert!(focused(&harness, mic.as_ref()), "the microphone is next to the field");
 
     press(&mut harness, Key::ArrowRight);
-    let settings = t!("nav.settings");
-    assert!(focused(&harness, settings.as_ref()), "the header goes on to settings, not down into the toolbar");
+    assert!(focused(&harness, mic.as_ref()), "nothing is right of the microphone, so the D-pad stays");
 }

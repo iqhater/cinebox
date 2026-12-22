@@ -4,7 +4,7 @@ use cinebox_core::Section;
 use egui::{Area, Color32, CornerRadius, Id, Order, Rect, Sense, Ui, WidgetInfo, WidgetType, pos2, vec2};
 use egui_material_icons::MaterialIcon;
 use egui_material_icons::icons::{
-    ICON_AUTO_AWESOME, ICON_BOOKMARKS, ICON_HOME, ICON_LIVE_TV, ICON_MOVIE, ICON_SETTINGS, ICON_TOYS,
+    ICON_ARROW_BACK, ICON_AUTO_AWESOME, ICON_BOOKMARKS, ICON_HOME, ICON_LIVE_TV, ICON_MOVIE, ICON_SETTINGS, ICON_TOYS,
 };
 use rust_i18n::t;
 
@@ -40,6 +40,7 @@ const ENTRIES: [RailEntry; 6] = [
 ];
 /// The settings item's id comes right after the [`ENTRIES`] ids.
 const SETTINGS_INDEX: usize = ENTRIES.len();
+const BACK_INDEX: usize = SETTINGS_INDEX + 1;
 
 pub(crate) fn icon(entry: RailEntry) -> MaterialIcon {
     match entry {
@@ -66,28 +67,24 @@ pub(crate) fn collapsed_width(ctx: &egui::Context) -> f32 {
     platform::edge_inset(ctx).leftf() + WIDTH
 }
 
-/// X of the rail's icon column for a rail whose left edge is `left`, so the title bar's
-/// Back button can line up with the rail icons.
-#[must_use]
-pub(crate) fn column_center(ctx: &egui::Context, left: f32) -> f32 {
-    left + platform::edge_inset(ctx).leftf() + WIDTH * 0.5
+/// What the rail highlights and offers around its menu entries this frame.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct RailState {
+    pub active: Option<RailEntry>,
+    pub is_settings_open: bool,
+    pub show_back: bool,
 }
 
 /// Paint the rail along the left edge of `body`, which starts at the title bar's bottom edge.
 /// Returns the navigation clicked this frame.
-pub(crate) fn show(
-    parent: &Ui,
-    body: Rect,
-    theme: &Theme,
-    active: Option<RailEntry>,
-    is_settings_open: bool,
-) -> Option<NavAction> {
+pub(crate) fn show(parent: &Ui, body: Rect, theme: &Theme, state: RailState) -> Option<NavAction> {
+    let RailState { active, is_settings_open, show_back } = state;
     let ctx = parent.ctx();
     let id = Id::new("cinebox-rail");
     let is_hovered = ctx.read_response(id).is_some_and(|response| response.contains_pointer());
     let reveal = ctx.animate_bool_with_time(id.with("expand"), is_hovered || focused(ctx), EXPAND_SECS);
-    // Only the desktop window keeps settings in the rail; TV and phones leave it in the header.
-    let is_desktop = platform::profile(ctx).is_desktop_window();
+    // Desktop and TV keep Back and settings in the rail; phones and tablets leave them out of it.
+    let shows_extras = !platform::profile(ctx).is_handheld();
     // The background runs to the screen edge; the items keep clear of it.
     let edge = platform::edge_inset(ctx).leftf();
     let column_w = egui::lerp(WIDTH..=EXPANDED_W, reveal);
@@ -118,6 +115,21 @@ pub(crate) fn show(
         let mut top = body.top() + ITEM_INSET;
         let item_size = vec2(column_w - ITEM_INSET * 2.0, ITEM_H);
 
+        if shows_extras && show_back {
+            let back = Item {
+                rect: Rect::from_min_size(pos2(column_left + ITEM_INSET, top), item_size),
+                id: back_id(),
+                icon: ICON_ARROW_BACK,
+                text: t!("nav.back"),
+                is_active: false,
+                reveal,
+            };
+            if item_ui(ui, &back, theme) {
+                clicked = Some(NavAction::GoBack);
+            }
+            top += ITEM_H + ITEM_GAP;
+        }
+
         for (index, entry) in ENTRIES.into_iter().enumerate() {
             if entry == RailEntry::Library {
                 let y = top + ITEM_GAP;
@@ -143,7 +155,7 @@ pub(crate) fn show(
         }
 
         let settings_top = rect.bottom() - BOTTOM_INSET - ITEM_H;
-        if is_desktop && settings_top >= top {
+        if shows_extras && settings_top >= top {
             let settings = Item {
                 rect: Rect::from_min_size(pos2(column_left + ITEM_INSET, settings_top), item_size),
                 id: settings_id(),
@@ -160,8 +172,11 @@ pub(crate) fn show(
         let active_index = ENTRIES.iter().position(|entry| Some(*entry) == active);
         if let Some(index) = active_index {
             let mut members: Vec<Id> = (0..ENTRIES.len()).map(item_id).collect();
-            if is_desktop {
+            if shows_extras {
                 members.push(settings_id());
+                if show_back {
+                    members.push(back_id());
+                }
             }
             focus::group(ctx, members, item_id(index));
         }
@@ -178,6 +193,10 @@ fn settings_id() -> Id {
     item_id(SETTINGS_INDEX)
 }
 
+fn back_id() -> Id {
+    item_id(BACK_INDEX)
+}
+
 /// The D-pad is on the rail: it opens with labels, as under the pointer.
 #[must_use]
 pub(crate) fn focused(ctx: &egui::Context) -> bool {
@@ -192,7 +211,7 @@ pub(crate) fn had_focus(ctx: &egui::Context) -> bool {
 }
 
 pub(crate) fn is_item(id: Id) -> bool {
-    (0..=SETTINGS_INDEX).any(|index| item_id(index) == id)
+    (0..=BACK_INDEX).any(|index| item_id(index) == id)
 }
 
 pub(crate) fn focus(ctx: &egui::Context, entry: RailEntry) {

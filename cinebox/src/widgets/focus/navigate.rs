@@ -187,11 +187,12 @@ fn next_stop(ctx: &Context, state: &State, focused: Id, from: Rect, direction: D
     let shown = state.candidates.iter().filter(|target| is_shown(ctx, target, areas));
     let settled = shown.map(|target| settle(ctx, target)).collect::<Vec<_>>();
     let leaves_in_line = leaves_only_in_line(&settled, mates, areas, direction);
+    let columns = column_group_members(state, &settled, focused, direction);
     let reachable = |target: &&Candidate| {
         let is_outside = !mates.contains(&target.id) && !shares_area(&target.areas, areas);
         let is_off_line = leaves_in_line && is_outside && !in_line(from, target.rect, direction);
 
-        !is_off_line && !turns_into_another_row(target, from, areas, direction)
+        !is_off_line && !columns.contains(&target.id) && !turns_into_another_row(target, from, areas, direction)
     };
     let ahead = settled.iter().filter(reachable).cloned().collect::<Vec<_>>();
     let candidates = within_next_row(ctx, focused, direction, ahead);
@@ -511,11 +512,35 @@ fn nearest_past<'a>(
     best.map(|(id, _)| id)
 }
 
+/// Members of column groups like the side menu: they are entered sideways, or
+/// from within, so an Up or Down move from elsewhere does not jump into them.
+fn column_group_members(state: &State, settled: &[Candidate], focused: Id, direction: Direction) -> Vec<Id> {
+    if matches!(direction, Direction::Left | Direction::Right) {
+        return Vec::new();
+    }
+
+    state
+        .groups
+        .iter()
+        .filter(|group| !group.members.contains(&focused))
+        .filter(|group| {
+            let shown: Vec<&Candidate> =
+                settled.iter().filter(|candidate| group.members.contains(&candidate.id)).collect();
+            is_column(&shown)
+        })
+        .flat_map(|group| group.members.iter().copied())
+        .collect()
+}
+
 /// Stops one above another, like the side menu, not side by side like the header.
 fn is_column(members: &[&Candidate]) -> bool {
     let Some(first) = members.first() else {
         return false;
     };
+
+    if members.len() < 2 {
+        return false;
+    }
 
     let column = first.rect.x_range();
     members.iter().all(|member| span_offset(member.rect.x_range(), column) == 0.0)

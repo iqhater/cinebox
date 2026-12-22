@@ -33,7 +33,7 @@ pub(crate) enum RailEntry {
 }
 
 impl Screen {
-    /// Browse screens get the side rail; detail and playback screens do not.
+    /// Browse screens get the side rail on phones and tablets; desktop and TV keep it on every screen but playback.
     #[must_use]
     pub(crate) const fn shows_rail(self) -> bool {
         matches!(

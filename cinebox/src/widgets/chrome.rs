@@ -4,12 +4,10 @@ use egui::{
     CursorIcon, Id, Margin, Rect, Response, Sense, Ui, Vec2, ViewportCommand, pos2, vec2, viewport::ResizeDirection,
 };
 use egui_material_icons::MaterialIcon;
-use egui_material_icons::icons::{
-    ICON_ARROW_BACK, ICON_CLOSE, ICON_FULLSCREEN, ICON_FULLSCREEN_EXIT, ICON_REMOVE, ICON_SETTINGS,
-};
+use egui_material_icons::icons::{ICON_CLOSE, ICON_FULLSCREEN, ICON_FULLSCREEN_EXIT, ICON_REMOVE, ICON_SETTINGS};
 use rust_i18n::t;
 
-use crate::app::nav::{NavAction, Screen};
+use crate::app::nav::NavAction;
 use crate::theme::Theme;
 use crate::widgets::search::{self, SearchBar, SquareButton};
 use crate::widgets::{button, focus};
@@ -24,17 +22,6 @@ const SETTINGS_ID: &str = "cinebox-header-settings";
 /// Side padding of a phone's pages, which the search field lines up with.
 pub(crate) const COMPACT_PAD: f32 = 12.0;
 
-/// What the title bar shows around the search field this frame.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Header {
-    pub screen: Screen,
-
-    pub is_settings_open: bool,
-
-    /// Centers the Back button on that x (the side rail's icon column) when set.
-    pub back_x: Option<f32>,
-}
-
 /// How a title bar button looks at rest and under the pointer.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ChromeLook {
@@ -47,14 +34,14 @@ enum ChromeLook {
     Close,
 }
 
-pub(crate) fn header(ui: &mut Ui, theme: &Theme, header: Header, search: &mut SearchBar) -> Option<NavAction> {
+pub(crate) fn header(ui: &mut Ui, theme: &Theme, is_settings_open: bool, search: &mut SearchBar) -> Option<NavAction> {
     if crate::platform::compact(ui.ctx()).is_some() {
-        return compact_header(ui, theme, header.is_settings_open, search);
+        return compact_header(ui, theme, is_settings_open, search);
     }
 
-    let Header { screen, is_settings_open: settings_open, back_x } = header;
     let mut action = None;
     let profile = crate::platform::profile(ui.ctx());
+    let is_desktop = profile.is_desktop_window();
     let height = bar_height(ui.ctx(), theme);
     let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let edge = crate::platform::edge_inset(ui.ctx());
@@ -66,22 +53,15 @@ pub(crate) fn header(ui: &mut Ui, theme: &Theme, header: Header, search: &mut Se
     ui.scope_builder(egui::UiBuilder::new().max_rect(controls), |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.horizontal_centered(|ui| {
-            let away_from_home = settings_open || !matches!(screen, Screen::Home);
-            let show_back = away_from_home && !profile.has_system_back();
-            if back_slot(ui, theme, controls, show_back, back_x) {
-                action = Some(NavAction::GoBack);
-            }
-
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(4.0);
-                if profile.is_desktop_window() {
+                if is_desktop {
                     window_buttons(ui, theme);
                 }
-                // The desktop side rail carries settings; the TV bar and bar-only screens keep the button here.
-                let settings_in_rail = profile.is_desktop_window() && screen.shows_rail();
+                // The side rail carries settings on desktop and TV; a large touch screen keeps the button here.
                 let mut settings_id = None;
-                if !settings_in_rail {
-                    let look = if settings_open { ChromeLook::Lit } else { ChromeLook::Plain };
+                if profile.is_handheld() {
+                    let look = if is_settings_open { ChromeLook::Lit } else { ChromeLook::Plain };
                     let settings = chrome_btn(ui, theme, ICON_SETTINGS, t!("nav.settings").as_ref(), look);
                     if settings.clicked() {
                         action = Some(NavAction::OpenSettings);
@@ -148,33 +128,6 @@ fn compact_header(ui: &mut Ui, theme: &Theme, is_settings_open: bool, search: &m
     focus::group(&ctx, vec![field, mic, settings.id], field);
 
     action
-}
-
-/// Back button at the leading edge, or centered on `center_x` when a rail sits below.
-/// The slot is reserved even when hidden so the search bar does not shift.
-fn back_slot(ui: &mut Ui, theme: &Theme, bar: Rect, show: bool, center_x: Option<f32>) -> bool {
-    let label = t!("nav.back");
-    let Some(center_x) = center_x else {
-        ui.add_space(6.0);
-        if !show {
-            return false;
-        }
-
-        return chrome_btn(ui, theme, ICON_ARROW_BACK, label.as_ref(), ChromeLook::Plain).clicked();
-    };
-
-    let size = Vec2::splat(theme.title_bar_h - 8.0);
-    let slot_w = center_x - bar.left() + size.x * 0.5;
-    let (slot, _) = ui.allocate_exact_size(vec2(slot_w, bar.height()), Sense::hover());
-    if !show {
-        return false;
-    }
-
-    let rect = Rect::from_center_size(pos2(center_x, slot.center().y), size);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-        chrome_btn(ui, theme, ICON_ARROW_BACK, label.as_ref(), ChromeLook::Plain).clicked()
-    })
-    .inner
 }
 
 /// 1px edge so an undecorated window still has a clear outline.

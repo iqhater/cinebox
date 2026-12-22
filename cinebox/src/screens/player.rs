@@ -467,14 +467,8 @@ impl PlayerScreen {
                 ui.label(RichText::new(t!("common.loading").as_ref()).color(theme.muted));
                 None
             }
-            Some(PlayerPhase::Buffering(_)) => {
-                self.buffering_ui(ui, svc, theme, video);
-                None
-            }
-            Some(PlayerPhase::Playing(_)) => {
-                self.playing_ui(ui, svc, theme, video);
-                None
-            }
+            Some(PlayerPhase::Buffering(_)) => self.buffering_ui(ui, svc, theme, video),
+            Some(PlayerPhase::Playing(_)) => self.playing_ui(ui, svc, theme, video),
         }
     }
 }
@@ -543,20 +537,22 @@ struct VideoClick {
 }
 
 impl PlayerScreen {
-    fn buffering_ui(&mut self, ui: &mut Ui, svc: &Services, theme: &Theme, video: Rect) {
+    fn buffering_ui(&mut self, ui: &mut Ui, svc: &Services, theme: &Theme, video: Rect) -> Option<NavAction> {
         let Some(PlayerPhase::Buffering(state)) = &self.phase else {
-            return;
+            return None;
         };
 
         let (rect, _) = ui.allocate_exact_size(video.size(), Sense::hover());
         buffering::paint(ui, rect, svc, theme, state);
-        if !self.is_floating(ui.ctx()) {
-            overlay::header(ui.ctx(), theme, rect, &state.title, 1.0);
+        if !self.is_floating(ui.ctx()) && overlay::header(ui.ctx(), theme, rect, &state.title, 1.0) {
+            return Some(NavAction::GoBack);
         }
+
+        None
     }
 
-    fn playing_ui(&mut self, ui: &mut Ui, svc: &mut Services, theme: &Theme, video: Rect) {
-        let Some(PlayerPhase::Playing(state)) = &self.phase else { return };
+    fn playing_ui(&mut self, ui: &mut Ui, svc: &mut Services, theme: &Theme, video: Rect) -> Option<NavAction> {
+        let Some(PlayerPhase::Playing(state)) = &self.phase else { return None };
 
         let view = PlayingView::from(state);
         let now = ui.input(|i| i.time);
@@ -589,7 +585,7 @@ impl PlayerScreen {
         // armed skip still jumps past the intro.
         if is_os_floating(&ctx) {
             self.tick_skip(svc, &ctx, &view, now);
-            return;
+            return None;
         }
 
         let alpha = self.activity.visual_t(now);
@@ -599,7 +595,7 @@ impl PlayerScreen {
 
             hide_resting_cursor(&ctx, rect, alpha);
             repaint_chrome(&ctx, alpha);
-            return;
+            return None;
         }
 
         let is_video_clicked = view.error.is_none() && !was_popup_open && response.clicked();
@@ -617,7 +613,7 @@ impl PlayerScreen {
             overlay::seek_run(ui, theme, rect, run, now);
         }
 
-        overlay::header(&ctx, theme, rect, &view.title, alpha);
+        let is_back_clicked = overlay::header(&ctx, theme, rect, &view.title, alpha);
 
         let footer_view = self.footer_view(&view, svc, &ctx);
         let footer = overlay::footer(&ctx, theme, rect, &footer_view, alpha);
@@ -643,6 +639,8 @@ impl PlayerScreen {
         // Last, so that it wins over the pointing hand of the clickable video.
         hide_resting_cursor(&ctx, rect, alpha);
         repaint_chrome(&ctx, alpha);
+
+        is_back_clicked.then_some(NavAction::GoBack)
     }
 
     /// The video is all the window shows: the OS's floating window or the desktop's.

@@ -10,7 +10,7 @@ use crate::app::nav::{NavAction, RailEntry};
 use crate::theme::Theme;
 use crate::widgets::button::{self, ExpandingIcon};
 use crate::widgets::lists::{self, MenuPick};
-use crate::widgets::rail;
+use crate::widgets::rail::{self, RailState};
 
 struct State<T> {
     theme: Theme,
@@ -49,7 +49,8 @@ fn harness<T: 'static>(
 fn collapsed_rail_item_is_clickable_by_its_label() {
     let mut harness = harness(|ui, theme| {
         let body = ui.max_rect();
-        rail::show(ui, body, theme, Some(RailEntry::Home), false)
+        let state = RailState { active: Some(RailEntry::Home), ..RailState::default() };
+        rail::show(ui, body, theme, state)
     });
     harness.run();
 
@@ -63,7 +64,8 @@ fn collapsed_rail_item_is_clickable_by_its_label() {
 fn rail_settings_item_opens_settings() {
     let mut harness = harness(|ui, theme| {
         let body = ui.max_rect();
-        rail::show(ui, body, theme, Some(RailEntry::Home), false)
+        let state = RailState { active: Some(RailEntry::Home), ..RailState::default() };
+        rail::show(ui, body, theme, state)
     });
     harness.run();
 
@@ -71,6 +73,36 @@ fn rail_settings_item_opens_settings() {
     harness.run();
 
     assert_eq!(harness.state().out, Some(NavAction::OpenSettings));
+}
+
+#[test]
+fn rail_back_item_sits_above_home_and_goes_back() {
+    let mut harness = harness(|ui, theme| {
+        let body = ui.max_rect();
+        rail::show(ui, body, theme, RailState { show_back: true, ..RailState::default() })
+    });
+    harness.run();
+
+    let back = harness.get_by_role_and_label(Role::Button, t!("nav.back").as_ref()).rect();
+    let home = harness.get_by_role_and_label(Role::Button, t!("rail.home").as_ref()).rect();
+    assert!(back.bottom() <= home.top(), "Back sits above Home");
+
+    harness.get_by_role_and_label(Role::Button, t!("nav.back").as_ref()).click();
+    harness.run();
+
+    assert_eq!(harness.state().out, Some(NavAction::GoBack));
+}
+
+#[test]
+fn rail_back_item_is_hidden_when_not_available() {
+    let mut harness = harness(|ui, theme| {
+        let body = ui.max_rect();
+        let state = RailState { active: Some(RailEntry::Home), ..RailState::default() };
+        rail::show(ui, body, theme, state)
+    });
+    harness.run();
+
+    assert!(harness.query_by_role_and_label(Role::Button, t!("nav.back").as_ref()).is_none());
 }
 
 #[test]

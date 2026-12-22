@@ -5,12 +5,13 @@ use cinebox_player::VideoOutput;
 use egui::{CentralPanel, Color32, Context, Frame, Margin, Rect, Ui, UiBuilder, pos2};
 
 use super::App;
-use super::nav::{MediaRef, NavAction, RailEntry, Screen};
+use super::nav::{MediaRef, NavAction, Screen};
 use crate::platform::{self, Compact};
 use crate::services::Services;
 use crate::services::images::ImageSlot;
 use crate::theme::{self, Theme};
-use crate::widgets::{backdrop, chrome, compact_nav, focus, rail};
+use crate::widgets::rail::{self, RailState};
+use crate::widgets::{backdrop, chrome, compact_nav, focus};
 
 /// Navigation the window asked for this frame.
 pub(super) struct WindowActions {
@@ -48,7 +49,7 @@ impl App {
         let fill = self.page_fill(on_player);
         CentralPanel::default().frame(Frame::new().fill(fill)).show(ui, |ui| {
             self.paint_backdrop(ui);
-            let with_rail = screen.shows_rail() && !is_video_only;
+            let with_rail = (screen.shows_rail() || (!profile.is_handheld() && !on_player)) && !is_video_only;
 
             // Inside the window outline, starting at the title bar's bottom edge.
             let window = ui.max_rect();
@@ -58,18 +59,15 @@ impl App {
                 pos2(window.right(), window.bottom() - outline),
             );
 
-            let rail_column = rail::column_center(ui.ctx(), rail_body.left());
-            let back_x = with_rail.then_some(rail_column);
+            let is_settings_open = self.settings_screen.is_open();
+            let show_back = (is_settings_open || !matches!(screen, Screen::Home)) && !profile.is_handheld();
 
-            let header = if is_video_only {
-                None
-            } else {
-                let bar = chrome::Header { screen, is_settings_open: self.settings_screen.is_open(), back_x };
-                chrome::header(ui, theme, bar, &mut self.search_bar)
-            };
+            let header =
+                if is_video_only { None } else { chrome::header(ui, theme, is_settings_open, &mut self.search_bar) };
 
             let rail = if with_rail {
-                navigation(ui, rail_body, theme, screen.rail_entry(), self.settings_screen.is_open())
+                let state = RailState { active: screen.rail_entry(), is_settings_open, show_back };
+                navigation(ui, rail_body, theme, state)
             } else {
                 None
             };
@@ -168,17 +166,11 @@ fn content_margin(ctx: &Context, screen: Screen, theme: &Theme, with_rail: bool)
 }
 
 /// The TV and desktop side rail, or on a phone its bottom bar or slim rail.
-fn navigation(
-    ui: &Ui,
-    body: Rect,
-    theme: &Theme,
-    active: Option<RailEntry>,
-    is_settings_open: bool,
-) -> Option<NavAction> {
+fn navigation(ui: &Ui, body: Rect, theme: &Theme, state: RailState) -> Option<NavAction> {
     match platform::compact(ui.ctx()) {
-        None => rail::show(ui, body, theme, active, is_settings_open),
-        Some(Compact::Narrow) => compact_nav::bottom_bar(ui, theme, active).map(NavAction::OpenRail),
-        Some(Compact::Short) => compact_nav::slim_rail(ui, body, theme, active).map(NavAction::OpenRail),
+        None => rail::show(ui, body, theme, state),
+        Some(Compact::Narrow) => compact_nav::bottom_bar(ui, theme, state.active).map(NavAction::OpenRail),
+        Some(Compact::Short) => compact_nav::slim_rail(ui, body, theme, state.active).map(NavAction::OpenRail),
     }
 }
 

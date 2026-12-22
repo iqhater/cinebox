@@ -7,9 +7,9 @@ use egui::{
 };
 use egui_material_icons::MaterialIcon;
 use egui_material_icons::icons::{
-    ICON_BEDTIME, ICON_FORWARD_10, ICON_FULLSCREEN, ICON_FULLSCREEN_EXIT, ICON_PAUSE, ICON_PICTURE_IN_PICTURE_ALT,
-    ICON_PLAY_ARROW, ICON_PLAYLIST_PLAY, ICON_REPLAY_10, ICON_SETTINGS, ICON_SKIP_NEXT, ICON_SKIP_PREVIOUS,
-    ICON_VOLUME_MUTE, ICON_VOLUME_OFF, ICON_VOLUME_UP,
+    ICON_ARROW_BACK, ICON_BEDTIME, ICON_FORWARD_10, ICON_FULLSCREEN, ICON_FULLSCREEN_EXIT, ICON_PAUSE,
+    ICON_PICTURE_IN_PICTURE_ALT, ICON_PLAY_ARROW, ICON_PLAYLIST_PLAY, ICON_REPLAY_10, ICON_SETTINGS, ICON_SKIP_NEXT,
+    ICON_SKIP_PREVIOUS, ICON_VOLUME_MUTE, ICON_VOLUME_OFF, ICON_VOLUME_UP,
 };
 use rust_i18n::t;
 
@@ -212,14 +212,17 @@ impl FooterOut {
     }
 }
 
-/// Title over a scrim, top-left of the video.
-pub(super) fn header(ctx: &egui::Context, theme: &Theme, video: Rect, title: &str, alpha: f32) {
+/// Title over a scrim, top-left of the video; on desktop and TV it starts with Back.
+/// Returns `true` when Back was clicked.
+pub(super) fn header(ctx: &egui::Context, theme: &Theme, video: Rect, title: &str, alpha: f32) -> bool {
     if alpha <= 0.01 {
-        return;
+        return false;
     }
 
     let safe = video - crate::platform::edge_inset(ctx);
     let max_w = (safe.width() - 48.0).max(280.0);
+    let has_back = !crate::platform::profile(ctx).is_handheld();
+    let mut back_clicked = false;
     Area::new(Id::new("player-header"))
         .order(Order::Foreground)
         .fixed_pos(safe.left_top() + vec2(16.0, 16.0))
@@ -233,9 +236,22 @@ pub(super) fn header(ctx: &egui::Context, theme: &Theme, video: Rect, title: &st
                 .inner_margin(Margin::symmetric(14, 10))
                 .show(ui, |ui| {
                     ui.set_max_width(max_w - 28.0);
-                    ui.add(Label::new(text::title(theme, title, theme.text_subtitle)).wrap());
+                    ui.horizontal(|ui| {
+                        if has_back {
+                            let look = BtnLook {
+                                size: Vec2::splat(theme.title_bar_h - 8.0),
+                                is_enabled: true,
+                                is_active: false,
+                            };
+                            let back = icon_btn(ui, theme, ICON_ARROW_BACK, t!("nav.back").as_ref(), look);
+                            back_clicked = back.clicked();
+                        }
+                        ui.add(Label::new(text::title(theme, title, theme.text_subtitle)).wrap());
+                    });
                 });
         });
+
+    back_clicked
 }
 
 /// Transport bar over the bottom of the video.
