@@ -7,25 +7,35 @@ use egui::{Context, Key, RawInput};
 
 use super::{DeviceEvent, Windowing, device, profile, take_covered_edges};
 
-/// Before egui sees the frame's input: the OS Back becomes Escape, which
-/// popups, fields and navigation already handle, and on-screen keyboard edits
-/// wait for their field. Returns the device events the app itself acts on.
-pub(crate) fn take_input(ctx: &Context, raw_input: &mut RawInput) -> Vec<DeviceEvent> {
+/// What the frame's input left for the app after the platform's conversion.
+#[derive(Debug, Default)]
+pub(crate) struct FrameInput {
+    /// Device events the app itself acts on.
+    pub(crate) events: Vec<DeviceEvent>,
+    /// The mouse's Forward button was pressed this frame.
+    pub(crate) is_forward: bool,
+}
+
+/// Before egui sees the frame's input: the OS Back and the mouse's side buttons
+/// become keys, which popups, fields and navigation already handle, and on-screen
+/// keyboard edits wait for their field. Returns what the app itself acts on.
+pub(crate) fn take_input(ctx: &Context, raw_input: &mut RawInput) -> FrameInput {
     if profile(ctx).windowing == Windowing::System {
         back_is_escape(raw_input);
     }
+    let is_forward = mouse_history_buttons(raw_input);
 
     let device = device(ctx);
-    let mut for_app = Vec::new();
+    let mut events = Vec::new();
     while let Some(event) = device.poll_event() {
         match event {
             DeviceEvent::Text(text) => text_input::feed(ctx, raw_input, text),
             DeviceEvent::Back => press_escape(raw_input),
-            DeviceEvent::Media(_) | DeviceEvent::Speech(_) | DeviceEvent::SearchKey => for_app.push(event),
+            DeviceEvent::Media(_) | DeviceEvent::Speech(_) | DeviceEvent::SearchKey => events.push(event),
         }
     }
 
-    for_app
+    FrameInput { events, is_forward }
 }
 
 fn back_is_escape(raw_input: &mut RawInput) {
@@ -40,10 +50,46 @@ fn back_is_escape(raw_input: &mut RawInput) {
     }
 }
 
+/// Mouse Back acts like the OS Back (Escape); mouse Forward is reported to the
+/// app. The extra buttons never reach widgets as clicks.
+fn mouse_history_buttons(raw_input: &mut RawInput) -> bool {
+    let mut taps = Vec::new();
+    let mut is_forward = false;
+    raw_input.events.retain(|event| {
+        let egui::Event::PointerButton { button, pressed, .. } = event else {
+            return true;
+        };
+
+        match *button {
+            egui::PointerButton::Extra1 => {
+                if *pressed {
+                    taps.push(Key::Escape);
+                }
+                false
+            }
+            egui::PointerButton::Extra2 => {
+                is_forward |= *pressed;
+                false
+            }
+            egui::PointerButton::Primary | egui::PointerButton::Secondary | egui::PointerButton::Middle => true,
+        }
+    });
+
+    for key in taps {
+        tap_key(raw_input, key);
+    }
+
+    is_forward
+}
+
 fn press_escape(raw_input: &mut RawInput) {
+    tap_key(raw_input, Key::Escape);
+}
+
+fn tap_key(raw_input: &mut RawInput, key: Key) {
     for pressed in [true, false] {
         raw_input.events.push(egui::Event::Key {
-            key: Key::Escape,
+            key,
             physical_key: None,
             pressed,
             repeat: false,
@@ -109,5 +155,44 @@ mod tests {
             *key == Key::Escape
         });
         assert!(all_escape);
+    }
+
+    #[test]
+    fn mouse_side_buttons_become_history_input() {
+        let button = |button: egui::PointerButton, pressed: bool| egui::Event::PointerButton {
+            pos: egui::pos2(0.0, 0.0),
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let clicked = button(egui::PointerButton::Primary, true);
+        let events = vec![
+            clicked,
+            button(egui::PointerButton::Extra1, true),
+            button(egui::PointerButton::Extra1, false),
+            button(egui::PointerButton::Extra2, true),
+            button(egui::PointerButton::Extra2, false),
+        ];
+        let mut raw = RawInput { events, ..Default::default() };
+
+        let is_forward = mouse_history_buttons(&mut raw);
+
+        assert!(is_forward);
+        assert!(matches!(
+            raw.events.first(),
+            Some(egui::Event::PointerButton { button: egui::PointerButton::Primary, .. })
+        ));
+        let keys: Vec<_> = raw
+            .events
+            .iter()
+            .filter_map(|event| {
+                let egui::Event::Key { key, pressed, .. } = event else {
+                    return None;
+                };
+
+                Some((*key, *pressed))
+            })
+            .collect();
+        assert_eq!(keys, [(Key::Escape, true), (Key::Escape, false)]);
     }
 }

@@ -210,6 +210,16 @@ impl MediaScreen {
         let _ = self.trailers.close();
     }
 
+    /// Forward returned to the page; only one now showing another title needs the seed again.
+    pub(crate) fn restore(&mut self, item: CatalogItem) {
+        let is_current = self.kind == Some(item.kind) && self.id == Some(item.id) && self.preview.is_some();
+        if is_current {
+            return;
+        }
+
+        self.seed(item);
+    }
+
     /// The hero grows back from the torrents page's, the reverse of its intro.
     pub(crate) fn back_from_torrents(&mut self) {
         self.intro_from = IntroFrom::Torrents;
@@ -1242,5 +1252,18 @@ mod tests {
 
         screen.seed(sample_item());
         assert!(screen.is_scroll_reset);
+    }
+
+    #[test]
+    fn restore_leaves_the_same_title_as_it_is() {
+        let mut screen = MediaScreen::default();
+        screen.seed(sample_item());
+        screen.start_intro_if_pending(0.0);
+        screen.is_scroll_reset = false;
+
+        screen.restore(sample_item());
+
+        assert!(!screen.is_scroll_reset);
+        assert!(!screen.pending_intro);
     }
 }

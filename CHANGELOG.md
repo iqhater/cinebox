@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Seedpipe as a streaming server next to TorrServer: in Settings > Torrent server choose Seedpipe and enter its address and `SEEDPIPE_TOKEN`. Torrent search, files, preload, playback, positions saved on the server, and Continue on other devices work through it.
 - With Continue on other devices on, torrents already in Seedpipe join Recently watched and positions from other devices resume playback, as with TorrServer. Seedpipe has no LAMPA card, so titles are matched by name and their title, original title, poster, and category are filled in.
 - The first-run wizard can set up Seedpipe as the streaming server.
+- On a computer, the mouse's Back and Forward buttons move through the screen history.
 
 ### Changed
 

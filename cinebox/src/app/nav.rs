@@ -96,6 +96,7 @@ pub(crate) enum NavAction {
     OpenSettingsAt(SettingsPage),
     OpenOnboarding,
     GoBack,
+    GoForward,
     OpenRail(RailEntry),
     OpenCategory { id: ShelfId, items: Vec<CatalogItem> },
     OpenDiscover { section: Section, filters: DiscoverFilters },
@@ -106,59 +107,108 @@ pub(crate) enum NavAction {
     WatchTorrents,
 }
 
+/// What a screen needs to be shown again when Forward returns to it.
+///
+/// Most screens keep their state while in history; media and person pages
+/// share one screen each, so visiting another title replaces the page.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Restore {
+    None,
+    Media(CatalogItem),
+    Person(CreditPerson),
+}
+
+#[derive(Debug, Clone)]
+struct Entry {
+    screen: Screen,
+    /// Widget focused on this screen when the next one opened, so Back on a remote
+    /// and Forward land where the user left off.
+    focus: Option<egui::Id>,
+    restore: Restore,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Nav {
-    stack: Vec<Screen>,
-    /// Widget focused on each stacked screen when the next one opened, so Back
-    /// on a remote lands where the user left off.
-    focus: Vec<Option<egui::Id>>,
+    history: Vec<Entry>,
+    /// Where in `history` the current screen sits; entries after it are Forward's.
+    index: usize,
 }
 
 impl Nav {
     pub(crate) fn new() -> Self {
-        Self { stack: vec![Screen::Home], focus: vec![None] }
+        let home = Entry { screen: Screen::Home, focus: None, restore: Restore::None };
+        Self { history: vec![home], index: 0 }
     }
 
     pub(crate) fn current(&self) -> Screen {
-        self.stack.last().copied().unwrap_or(Screen::Home)
+        self.history.get(self.index).map_or(Screen::Home, |entry| entry.screen)
     }
 
     /// Nothing to go back to.
     pub(crate) fn is_root(&self) -> bool {
-        self.stack.len() <= 1
+        self.index == 0
     }
 
     pub(crate) fn push(&mut self, screen: Screen) {
-        if self.current() != screen {
-            self.stack.push(screen);
-            self.focus.push(None);
+        self.push_restore(screen, Restore::None);
+    }
+
+    pub(crate) fn push_restore(&mut self, screen: Screen, restore: Restore) {
+        self.clear_forward();
+        if self.current() == screen {
+            return;
         }
+
+        self.history.push(Entry { screen, focus: None, restore });
+        self.index = self.history.len() - 1;
     }
 
     pub(crate) fn pop(&mut self) {
-        if self.stack.len() > 1 {
-            self.stack.pop();
-            self.focus.pop();
+        if self.index > 0 {
+            self.index -= 1;
         }
+    }
+
+    /// Back from a screen that must not be reached again by Forward (playback).
+    pub(crate) fn pop_and_forget(&mut self) {
+        if self.index == 0 {
+            return;
+        }
+
+        self.history.truncate(self.index);
+        self.index -= 1;
+    }
+
+    /// Move to the next entry after Back; `None` when there is none.
+    pub(crate) fn forward(&mut self) -> Option<Restore> {
+        let next = self.index + 1;
+        let restore = self.history.get(next)?.restore.clone();
+        self.index = next;
+        Some(restore)
+    }
+
+    /// A new visit on the current screen drops what Forward could have reached.
+    pub(crate) fn clear_forward(&mut self) {
+        self.history.truncate(self.index + 1);
     }
 
     /// Jump to a top-level screen: the stack becomes `[Home, screen]`, so Back returns Home.
     pub(crate) fn switch_top(&mut self, screen: Screen) {
-        self.stack.truncate(1);
-        self.focus.truncate(1);
+        self.history.truncate(1);
+        self.index = 0;
         self.push(screen);
     }
 
     /// Remember the focused widget of the current screen.
     pub(crate) fn mark_focus(&mut self, id: Option<egui::Id>) {
-        if let Some(slot) = self.focus.last_mut() {
-            *slot = id;
+        if let Some(entry) = self.history.get_mut(self.index) {
+            entry.focus = id;
         }
     }
 
     /// Focus remembered for the current screen.
     pub(crate) fn focus_mark(&self) -> Option<egui::Id> {
-        self.focus.last().copied().flatten()
+        self.history.get(self.index).and_then(|entry| entry.focus)
     }
 }
 
@@ -187,7 +237,7 @@ mod tests {
         assert_eq!(nav.current(), movie);
 
         nav.push(movie);
-        assert_eq!(nav.stack.len(), 2);
+        assert_eq!(nav.history.len(), 2);
 
         nav.pop();
         assert_eq!(nav.current(), Screen::Home);
@@ -295,7 +345,8 @@ mod tests {
             nav.push(Screen::Library);
             nav.switch_top(Screen::Home);
 
-            assert_eq!(nav.stack, vec![Screen::Home]);
+            let screens: Vec<_> = nav.history.iter().map(|entry| entry.screen).collect();
+            assert_eq!(screens, vec![Screen::Home]);
         }
     }
 
@@ -305,12 +356,126 @@ mod tests {
 
         nav.push(Screen::Search);
         assert_eq!(nav.current(), Screen::Search);
-        assert_eq!(nav.stack.len(), 2);
+        assert_eq!(nav.history.len(), 2);
 
         nav.push(Screen::Search);
-        assert_eq!(nav.stack.len(), 2);
+        assert_eq!(nav.history.len(), 2);
 
         nav.pop();
         assert_eq!(nav.current(), Screen::Home);
+    }
+
+    mod forward {
+        use super::*;
+
+        fn movie(id: u32) -> Screen {
+            Screen::Media { kind: MediaKind::Movie, id: TmdbId::new(id) }
+        }
+
+        #[test]
+        fn back_keeps_the_screen_for_forward() {
+            let mut nav = Nav::new();
+            let first = movie(1);
+            let second = movie(2);
+
+            nav.push(first);
+            nav.push(second);
+            nav.pop();
+            assert!(!nav.is_root());
+            assert_eq!(nav.current(), first);
+
+            nav.forward();
+            assert_eq!(nav.current(), second);
+            assert_eq!(nav.forward(), None);
+        }
+
+        #[test]
+        fn forward_stops_at_home_and_back_keeps_its_entries() {
+            let mut nav = Nav::new();
+            let first = movie(1);
+            let second = movie(2);
+
+            nav.push(first);
+            nav.push(second);
+            nav.pop();
+            nav.pop();
+            assert!(nav.is_root());
+            assert_eq!(nav.current(), Screen::Home);
+
+            nav.forward();
+            assert_eq!(nav.current(), first);
+            nav.forward();
+            assert_eq!(nav.current(), second);
+        }
+
+        #[test]
+        fn a_new_screen_drops_what_forward_could_reach() {
+            let mut nav = Nav::new();
+            nav.push(movie(1));
+            nav.push(movie(2));
+            nav.pop();
+
+            nav.push(Screen::Library);
+
+            assert_eq!(nav.current(), Screen::Library);
+            assert_eq!(nav.forward(), None);
+        }
+
+        #[test]
+        fn switch_top_drops_what_forward_could_reach() {
+            let mut nav = Nav::new();
+            nav.push(movie(1));
+            nav.pop();
+
+            nav.switch_top(Screen::Section { section: Section::Movies });
+
+            assert_eq!(nav.forward(), None);
+        }
+
+        #[test]
+        fn clearing_forward_keeps_the_current_screen() {
+            let mut nav = Nav::new();
+            let search = Screen::Search;
+            nav.push(search);
+            nav.push(movie(1));
+            nav.pop();
+
+            nav.clear_forward();
+
+            assert_eq!(nav.current(), search);
+            assert_eq!(nav.forward(), None);
+        }
+
+        #[test]
+        fn forgotten_playback_is_not_reached_by_forward() {
+            let mut nav = Nav::new();
+            let torrents = Screen::Torrents { kind: MediaKind::Movie, id: TmdbId::new(1) };
+            let player = Screen::Player { kind: MediaKind::Movie, id: TmdbId::new(1) };
+
+            nav.push(torrents);
+            nav.push(player);
+            nav.pop_and_forget();
+
+            assert_eq!(nav.current(), torrents);
+            assert_eq!(nav.forward(), None);
+        }
+
+        #[test]
+        fn forward_returns_the_restore() {
+            let item = CatalogItem {
+                id: TmdbId::new(1),
+                kind: MediaKind::Movie,
+                title: String::from("Dune"),
+                year: Some(2021),
+                vote: None,
+                poster_path: None,
+            };
+            let mut nav = Nav::new();
+            let screen = Screen::Media { kind: item.kind, id: item.id };
+            nav.push_restore(screen, Restore::Media(item.clone()));
+            nav.pop();
+
+            assert_eq!(nav.forward(), Some(Restore::Media(item)));
+        }
     }
 }

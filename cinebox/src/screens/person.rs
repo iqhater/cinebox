@@ -71,6 +71,16 @@ impl PersonScreen {
         self.is_scroll_reset = true;
     }
 
+    /// Forward returned to the page; only one now showing another person needs the seed again.
+    pub(crate) fn restore(&mut self, person: CreditPerson) {
+        let is_current = self.id == Some(person.id) && self.preview.is_some();
+        if is_current {
+            return;
+        }
+
+        self.seed(person);
+    }
+
     pub(crate) fn ui(&mut self, ui: &mut Ui, svc: &mut Services, theme: &Theme, id: TmdbId) -> Option<NavAction> {
         if let Some(problem) = gate::tmdb_key_problem(&svc.settings) {
             return gate::tmdb_key(ui, theme, problem);
@@ -322,5 +332,18 @@ mod tests {
 
         screen.start_intro_if_pending(1.1);
         assert!((intro::t(screen.intro_at, 1.1) - intro::t(Some(1.0), 1.1)).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn restore_leaves_the_same_person_as_it_is() {
+        let mut screen = PersonScreen::default();
+        screen.seed(sample_person());
+        screen.start_intro_if_pending(0.0);
+        screen.is_scroll_reset = false;
+
+        screen.restore(sample_person());
+
+        assert!(!screen.is_scroll_reset);
+        assert!(!screen.pending_intro);
     }
 }

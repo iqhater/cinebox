@@ -4,7 +4,7 @@ use egui::{Context, Key, Ui};
 use tracing::error;
 
 use super::App;
-use super::nav::{NavAction, RailEntry, Screen};
+use super::nav::{NavAction, RailEntry, Restore, Screen};
 use crate::platform;
 use crate::services::db_block_on;
 use crate::widgets::{focus, rail};
@@ -30,6 +30,7 @@ impl App {
                 self.onboarding.open(&self.services, now);
             }
             NavAction::GoBack => self.go_back(now, ctx),
+            NavAction::GoForward => self.go_forward(),
             NavAction::OpenRail(entry) => {
                 let screen = match entry {
                     RailEntry::Home => Screen::Home,
@@ -59,16 +60,18 @@ impl App {
                 }
 
                 self.search.seed(&query);
-                if !matches!(self.nav.current(), Screen::Search) {
+                if matches!(self.nav.current(), Screen::Search) {
+                    self.nav.clear_forward();
+                } else {
                     self.nav.push(Screen::Search);
                 }
             }
             NavAction::OpenMedia { item } => {
-                self.nav.push(Screen::Media { kind: item.kind, id: item.id });
+                self.nav.push_restore(Screen::Media { kind: item.kind, id: item.id }, Restore::Media(item.clone()));
                 self.media.seed(item);
             }
             NavAction::OpenPerson { person } => {
-                self.nav.push(Screen::Person { id: person.id });
+                self.nav.push_restore(Screen::Person { id: person.id }, Restore::Person(person.clone()));
                 self.person.seed(person);
             }
             NavAction::WatchTorrents => {
@@ -92,7 +95,7 @@ impl App {
 
         if self.nav.current().is_player() {
             let played = self.player.stop(&mut self.services, ctx);
-            self.nav.pop();
+            self.nav.pop_and_forget();
             if matches!(self.nav.current(), Screen::Torrents { .. }) {
                 self.torrents.after_playback(&self.services, played);
             }
@@ -130,7 +133,30 @@ impl App {
         }
     }
 
-    /// Escape (Back on TV) goes back unless something on screen takes it first.
+    fn go_forward(&mut self) {
+        let Some(restore) = self.nav.forward() else {
+            return;
+        };
+
+        match restore {
+            Restore::None => {}
+            Restore::Media(item) => self.media.restore(item),
+            Restore::Person(person) => self.person.restore(person),
+        }
+    }
+
+    /// The mouse's Forward button steps forward unless a modal or playback owns the screen.
+    pub(super) fn take_forward(&mut self, ui: &Ui) -> Option<NavAction> {
+        let is_forward = std::mem::take(&mut self.is_forward_pressed);
+        let is_blocked = self.onboarding.is_open()
+            || self.settings_screen.is_open()
+            || self.nav.current().is_player()
+            || egui::Popup::is_any_open(ui.ctx());
+
+        (is_forward && !is_blocked).then_some(NavAction::GoForward)
+    }
+
+    /// Escape (Back on TV and on the mouse) goes back unless something on screen takes it first.
     pub(super) fn back_on_escape(&mut self, ui: &Ui) -> Option<NavAction> {
         let escape = ui.input(|i| i.key_pressed(Key::Escape));
 
@@ -188,4 +214,39 @@ pub(crate) fn back_to_rail(ctx: &Context, screen: Screen) -> bool {
 
     rail::focus(ctx, entry);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use cinebox_core::{LibraryList, ListStatus, Store};
+
+    use super::*;
+    use crate::platform::{FontFiles, Host, NoDevice, Profile};
+    use crate::services::Services;
+
+    #[test]
+    fn forward_returns_to_the_screen_left_by_back() -> Result<(), cinebox_core::StoreError> {
+        let db = Arc::new(db_block_on(Store::memory())?);
+        let ctx = Context::default();
+        let host = Host {
+            profile: Profile::desktop(),
+            device: Arc::new(NoDevice),
+            player: None,
+            fonts: FontFiles::embedded(),
+        };
+        let mut app = App::for_tests(&ctx, host, Services::offline(db));
+
+        app.apply_nav(NavAction::OpenLibrary { list: LibraryList::Status(ListStatus::Watching) }, 0.0, &ctx);
+        assert_eq!(app.screen(), Screen::Library);
+
+        app.apply_nav(NavAction::GoBack, 1.0, &ctx);
+        assert_eq!(app.screen(), Screen::Home);
+
+        app.apply_nav(NavAction::GoForward, 2.0, &ctx);
+        assert_eq!(app.screen(), Screen::Library);
+
+        Ok(())
+    }
 }

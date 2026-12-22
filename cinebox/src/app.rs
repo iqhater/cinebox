@@ -45,6 +45,8 @@ pub(crate) struct App {
     foreground: bool,
     /// Taken from the device before the frame, acted on in `logic`.
     device_events: Vec<DeviceEvent>,
+    /// The mouse's Forward button was pressed before this frame.
+    is_forward_pressed: bool,
     /// Home was on screen last frame: a TorrServer sync starts on entering it.
     was_home: bool,
 }
@@ -125,6 +127,7 @@ impl App {
             player: PlayerScreen::default(),
             foreground: true,
             device_events: Vec::new(),
+            is_forward_pressed: false,
             was_home: false,
         }
     }
@@ -166,8 +169,9 @@ impl eframe::App for App {
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         chrome::release_after_os_grab(ctx, raw_input);
-        let events = platform::take_input(ctx, raw_input);
-        self.device_events.extend(events);
+        let input = platform::take_input(ctx, raw_input);
+        self.device_events.extend(input.events);
+        self.is_forward_pressed |= input.is_forward;
         focus::begin_frame(ctx, raw_input);
     }
 
@@ -201,8 +205,9 @@ impl eframe::App for App {
 
         let theme = self.theme.clone();
         let escape = self.back_on_escape(ui);
+        let forward = self.take_forward(ui);
         let window = self.show_window(ui, &theme);
-        let action = window.chrome.or(escape).or(window.screen);
+        let action = window.chrome.or(escape).or(forward).or(window.screen);
 
         let ctx = ui.ctx().clone();
         self.onboarding.ui(&ctx, &mut self.services, &theme);
