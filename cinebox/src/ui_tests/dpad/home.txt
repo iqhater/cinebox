@@ -2,10 +2,10 @@ start: Now playing
 
 Unknown             ↑ ·  ↓ S1-03  ← Home  → ·
 Home                ↑ ·  ↓ Movies  ← ·  → Now playing
-Movies              ↑ Home  ↓ Cartoons  ← ·  → S1-01
-Cartoons            ↑ Movies  ↓ Series  ← ·  → S1-01
-Series              ↑ Cartoons  ↓ Anime  ← ·  → S1-01
-Anime               ↑ Series  ↓ My lists  ← ·  → S1-01
+Movies              ↑ Home  ↓ Series  ← ·  → S1-01
+Series              ↑ Movies  ↓ Cartoons  ← ·  → S1-01
+Cartoons            ↑ Series  ↓ Anime  ← ·  → S1-01
+Anime               ↑ Cartoons  ↓ My lists  ← ·  → S1-01
 My lists            ↑ Anime  ↓ Settings  ← ·  → S1-01
 Settings            ↑ My lists  ↓ ·  ← ·  → S2-01
 Now playing         ↑ Unknown  ↓ S1-01  ← Home  → S1-02
@@ -64,8 +64,8 @@ one way, the opposite arrow goes elsewhere:
 Unknown             ↓ S7-03  ↑ Top rated movies
 Unknown             ← Home  → Top rated movies
 Movies              → S6-01  ← Home
-Cartoons            → S6-01  ← Home
 Series              → S6-01  ← Home
+Cartoons            → S6-01  ← Home
 Anime               → S6-01  ← Home
 My lists            → S6-01  ← Home
 Settings            → S7-01  ← Home

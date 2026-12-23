@@ -33,8 +33,8 @@ const BAR_RULE_BOTTOM: f32 = 0.5;
 const ENTRIES: [RailEntry; 6] = [
     RailEntry::Home,
     RailEntry::Section(Section::Movies),
-    RailEntry::Section(Section::Cartoons),
     RailEntry::Section(Section::Tv),
+    RailEntry::Section(Section::Cartoons),
     RailEntry::Section(Section::Anime),
     RailEntry::Library,
 ];
