@@ -30,8 +30,13 @@ pub(crate) struct Closed<'a> {
     pub is_medium: bool,
 }
 
-pub(crate) fn apply_visuals(ui: &mut Ui, theme: &Theme) {
-    apply_sized_visuals(ui, theme, HEIGHT, false);
+/// The closed and opened box look shared by the filter selectors.
+pub(crate) fn apply_look(ui: &mut Ui, theme: &Theme, height: f32, is_pill: bool, is_medium: bool) {
+    if is_medium {
+        ui.style_mut().text_styles.insert(TextStyle::Button, theme.medium_font(theme.text_body));
+    }
+
+    apply_sized_visuals(ui, theme, height, is_pill);
 }
 
 /// [`apply_visuals`] for a closed box `height` tall.
@@ -78,15 +83,7 @@ fn pad_y(ui: &Ui, height: f32) -> f32 {
 
 /// The closed combo's width for the longest of `labels`, so it fits every choice and keeps its size on a new one.
 #[must_use]
-pub(crate) fn fit_width(ui: &Ui, labels: impl IntoIterator<Item = String>) -> f32 {
-    let font = TextStyle::Button.resolve(ui.style());
-
-    fit_width_in(ui, font, labels)
-}
-
-/// [`fit_width`] for a closed box drawn in `font`.
-#[must_use]
-pub(crate) fn fit_width_in(ui: &Ui, font: FontId, labels: impl IntoIterator<Item = String>) -> f32 {
+pub(crate) fn fit_width_in(ui: &Ui, font: &FontId, labels: impl IntoIterator<Item = String>) -> f32 {
     let mut widest = 0.0_f32;
     for label in labels {
         let galley = ui.painter().layout_no_wrap(label, font.clone(), Color32::WHITE);
@@ -215,10 +212,7 @@ fn show_sized_impl<T: Copy + PartialEq>(
     let selected = RichText::new(label(*value)).color(theme.label);
 
     ui.scope(|ui| {
-        if is_medium {
-            ui.style_mut().text_styles.insert(TextStyle::Button, theme.medium_font(theme.text_body));
-        }
-        apply_sized_visuals(ui, theme, height, is_pill);
+        apply_look(ui, theme, height, is_pill, is_medium);
         let unstyled = ComboBox::from_id_salt(id).width(width).selected_text(selected);
         let combo = fit_popup(ui, theme, unstyled).show_ui(ui, |ui| {
             focus::trap(ui);

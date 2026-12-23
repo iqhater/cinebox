@@ -34,6 +34,7 @@ struct CaptionKey {
 thread_local! {
     /// Caption height for the key above, so a grid of tiles does not lock
     /// the font atlas twice per tile per frame.
+    #[expect(clippy::missing_const_for_thread_local, reason = "the initializer already uses a const block")]
     static CAPTION_H: Cell<Option<(CaptionKey, f32)>> = const { Cell::new(None) };
 }
 

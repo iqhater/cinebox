@@ -109,7 +109,7 @@ fn fetch_and_prepare(source: &Path, dir64: &Path) {
     }
 
     need(fs::create_dir_all(&extract), "create extract dir");
-    println!("cargo:warning=extracting bundled libmpv");
+    eprintln!("extracting bundled libmpv");
     if let Err(error) = sevenz_rust2::decompress_file(&archive, &extract) {
         panic!("failed to extract libmpv archive: {error}");
     }
@@ -204,7 +204,7 @@ fn profile_dir() -> PathBuf {
 }
 
 fn download(url: &str, dest: &Path) {
-    println!("cargo:warning=downloading bundled libmpv (30-50MB)");
+    eprintln!("downloading bundled libmpv (30-50MB)");
     let config = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(300))).build();
     let agent: ureq::Agent = config.new_agent();
 

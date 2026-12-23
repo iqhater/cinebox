@@ -23,7 +23,6 @@ rust-version = "1.95"
 license = "GPL-3.0-or-later"
 authors = ["dexsper <dexsperpro@gmail.com>"]
 repository = "https://github.com/dexsper/cinebox"
-homepage = "https://github.com/dexsper/cinebox"
 
 [workspace.dependencies]
 cinebox-core = { path = "crates/cinebox-core" }
@@ -40,7 +39,6 @@ cinebox-skip = { path = "crates/cinebox-skip" }
 egui = "0.36.2"
 egui_kittest = "0.36.2"
 eframe = { version = "0.36.2", default-features = false, features = ["glow", "default_fonts", "links"] }
-egui_extras = "0.36.2"
 egui_glow = "0.36.2"
 egui_material_icons = "0.8.0"
 egui-async = "0.6.0"

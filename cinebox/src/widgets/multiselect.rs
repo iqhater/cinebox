@@ -1,6 +1,7 @@
 //! `ComboBox` that keeps several values checked.
 
-use egui::{ComboBox, PopupCloseBehavior, RichText, Ui};
+use egui::{Color32, ComboBox, PopupCloseBehavior, RichText, TextStyle, Ui};
+use egui_material_icons::icons::ICON_CHECK;
 use rust_i18n::t;
 
 use super::button;
@@ -19,22 +20,28 @@ pub(crate) fn show_with<T: Copy + PartialEq>(
     let combo::Choices { options, label } = choices;
     let mut changed = false;
     let width = ui.available_width();
-    let text = closed_label(selected, &label);
-    let selected_text = RichText::new(text).color(theme.label);
+    let closed_text = closed_label(selected, &label);
+    let selected_text = RichText::new(closed_text).color(theme.label);
 
     ui.scope(|ui| {
-        combo::apply_visuals(ui, theme);
+        combo::apply_look(ui, theme, combo::HEIGHT, true, true);
         // Several values: picking one keeps the list open for the next.
         let closing = PopupCloseBehavior::CloseOnClickOutside;
         let closed = ComboBox::from_id_salt(id).width(width).selected_text(selected_text).close_behavior(closing);
         let combo = combo::fit_popup(ui, theme, closed).show_ui(ui, |ui| {
             focus::trap(ui);
+            ui.style_mut().text_styles.insert(TextStyle::Button, theme.medium_font(theme.text_body));
+            ui.visuals_mut().selection.bg_fill = theme.accent;
             let opening = focus::focused_layer(ui.ctx()) != Some(ui.layer_id());
             let first_on = options.iter().position(|opt| selected.contains(opt));
             let entry = first_on.unwrap_or(0);
             for (index, opt) in options.iter().enumerate() {
                 let on = selected.contains(opt);
-                let row = ui.selectable_label(on, label(*opt));
+                let (check_color, text_color) =
+                    if on { (theme.btn_primary_fg, theme.btn_primary_fg) } else { (Color32::TRANSPARENT, theme.label) };
+                let check = ICON_CHECK.rich_text().size(theme.text_icon).color(check_color);
+                let option_text = RichText::new(label(*opt)).color(text_color);
+                let row = ui.selectable_label(on, (check, option_text));
                 focus::track(&row);
                 if opening && index == entry {
                     focus::enter_popup(&row);

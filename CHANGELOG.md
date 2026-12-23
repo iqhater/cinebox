@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With Continue on other devices on, torrents already in Seedpipe join Recently watched and positions from other devices resume playback, as with TorrServer. Seedpipe has no LAMPA card, so titles are matched by name and their title, original title, poster, and category are filled in.
 - The first-run wizard can set up Seedpipe as the streaming server.
 - On a computer, the mouse's Back and Forward buttons move through the screen history.
+- Torrent filter dropdowns mark the selected options with a check, and the picked values appear as removable chips under each dropdown in the right-hand filter panel.
 
 ### Changed
 
@@ -23,10 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The interface and the Android TV banner now use the Onest font in three weights instead of IBM Plex Sans.
 - Movie titles and section headings are bolder, while ratings, genres, facts and cast names use an emphasized weight and the year/country line above a title is muted.
 - The add-to-list menu, side menu and filter headers have larger, bolder text. Menu icons line up with their labels, and filter headers have space above their chips.
+- Discover and section filters now share one style: pill-shaped chips and buttons with medium-weight labels, a selector with checkmarks, a sort control next to the filters button, removable active-filter chips with Reset all, and a filter header with an icon, Reset and a close button.
+- Section screens (Movies, Cartoons, TV and Anime) show sort and filter controls directly instead of the Discover button, along with the active filter chips and highlighted genres.
+- The torrents toolbar and filter panel match the same style: pill-shaped controls, blue count badges and reset links, a header with Reset and a close button, and separators between filter groups. The release count is shown as a pill.
+- My lists are easier to scan: the status and section tabs are pill-shaped, and a horizontal rule separates the statuses from the movie and series types.
 
 ### Fixed
 
 - Movie titles in Indian scripts (Tamil, Telugu, Malayalam, Kannada, Bengali, Punjabi, Gujarati and Odia) show correctly instead of question marks.
+- Active filter chips stay visible after switching to another screen from the side menu and coming back, while the badge count and selected genres remain in sync.
+- The close X in filter headers is centered, and the torrent filter panel can be closed with its X button.
 
 ## [0.12.1] - 2026-12-21
 

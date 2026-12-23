@@ -275,6 +275,11 @@ pub(crate) struct Badged<'a> {
 
 /// An icon, a label and a count badge on one line; the badge is a filled capsule.
 pub(crate) fn icon_label_badge(ui: &mut Ui, theme: &Theme, badged: &Badged<'_>, opts: Opts) -> bool {
+    icon_label_badge_response(ui, theme, badged, opts).clicked()
+}
+
+/// [`icon_label_badge`] keeping the response, for focus handling and tooltips.
+pub(crate) fn icon_label_badge_response(ui: &mut Ui, theme: &Theme, badged: &Badged<'_>, opts: Opts) -> Response {
     let Badged { icon, label, count } = *badged;
     let fg = foreground(theme, opts.tone);
     let badge_id = ui.id().with(("button-badge", label));
@@ -301,7 +306,7 @@ pub(crate) fn icon_label_badge(ui: &mut Ui, theme: &Theme, badged: &Badged<'_>, 
         ui.painter().galley(pos, galley, badge_fg);
     }
 
-    layout.response.clicked()
+    layout.response
 }
 
 /// A label followed by an icon, such as a removable filter chip.

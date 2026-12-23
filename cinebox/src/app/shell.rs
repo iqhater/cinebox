@@ -7,6 +7,7 @@ use egui::{CentralPanel, Color32, Context, Frame, Margin, Rect, Ui, UiBuilder, p
 use super::App;
 use super::nav::{MediaRef, NavAction, Screen};
 use crate::platform::{self, Compact};
+use crate::screens::SectionView;
 use crate::services::Services;
 use crate::services::images::ImageSlot;
 use crate::theme::{self, Theme};
@@ -202,7 +203,7 @@ fn screen_ui(app: &mut App, ui: &mut Ui, screen: Screen, theme: &Theme) -> Optio
         Screen::Home => app.home.ui(ui, &mut app.services, theme),
         Screen::Section { section } => {
             let filters = app.discover.filters_for(section);
-            app.section.ui(ui, &mut app.services, theme, section, filters)
+            app.section.ui(ui, &mut app.services, theme, SectionView { section, filters })
         }
         Screen::Category { id } => app.category.ui(ui, &mut app.services, theme, id),
         Screen::Discover { section } => app.discover.ui(ui, &mut app.services, theme, section),

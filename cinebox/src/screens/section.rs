@@ -28,15 +28,22 @@ pub(crate) struct SectionScreen {
     caches: HashMap<Section, SectionCache>,
 }
 
+/// What a section page shows: its section and the filters kept for it in discover.
+#[derive(Clone, Copy)]
+pub(crate) struct SectionView<'a> {
+    pub section: Section,
+    pub filters: Option<&'a DiscoverFilters>,
+}
+
 impl SectionScreen {
     pub(crate) fn ui(
         &mut self,
         ui: &mut Ui,
         svc: &mut Services,
         theme: &Theme,
-        section: Section,
-        active_filters: Option<&DiscoverFilters>,
+        view: SectionView<'_>,
     ) -> Option<NavAction> {
+        let SectionView { section, filters: active_filters } = view;
         if let Some(problem) = gate::tmdb_key_problem(&svc.settings) {
             return gate::tmdb_key(ui, theme, problem);
         }
@@ -137,49 +144,49 @@ fn header(ui: &mut Ui, section: Section, theme: &Theme, active_filters: Option<&
     let height = if is_compact { button::TOUCH_H } else { button::CHIP_H };
     let filters_min_w = if is_compact { button::CHIP_MIN_W } else { discover::FILTERS_BTN_W };
 
-    let active_line = |ui: &mut Ui, action: &mut Option<NavAction>| {
+    let active_line = |row_ui: &mut Ui, out: &mut Option<NavAction>| {
         let Some(active) = active_filters else { return };
         if filter_count == 0 {
             return;
         }
 
         let mut draft = active.clone();
-        discover::active_filter_line(ui, section, &mut draft, theme);
+        discover::active_filter_line(row_ui, section, &mut draft, theme);
         if draft != *active {
-            *action = Some(NavAction::SetDiscoverFilters { section, filters: draft });
+            *out = Some(NavAction::SetDiscoverFilters { section, filters: draft });
         }
     };
 
-    let mut controls = |ui: &mut Ui, action: &mut Option<NavAction>| {
-        if discover::sort_combo(ui, theme, &mut sort, option_kind, height) {
+    let mut controls = |row_ui: &mut Ui, out: &mut Option<NavAction>| {
+        if discover::sort_combo(row_ui, theme, &mut sort, option_kind, height) {
             let mut filters = active_filters.cloned().unwrap_or_else(|| DiscoverFilters::new(option_kind));
             filters.sort = sort;
-            *action = Some(NavAction::OpenDiscover { section, filters, open_filters: false });
+            *out = Some(NavAction::OpenDiscover { section, filters, open_filters: false });
         }
 
-        if discover::filters_button(ui, theme, false, filter_count, vec2(filters_min_w, height)) {
+        if discover::filters_button(row_ui, theme, false, filter_count, vec2(filters_min_w, height)) {
             let filters = active_filters.cloned().unwrap_or_else(|| DiscoverFilters::new(option_kind));
-            *action = Some(NavAction::OpenDiscover { section, filters, open_filters: true });
+            *out = Some(NavAction::OpenDiscover { section, filters, open_filters: true });
         }
     };
 
     if is_compact {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            controls(ui, &mut action);
+        ui.horizontal(|row_ui| {
+            row_ui.spacing_mut().item_spacing.x = 6.0;
+            controls(row_ui, &mut action);
         });
         if filter_count > 0 {
             ui.add_space(6.0);
-            chips::row(ui, |ui| active_line(ui, &mut action));
+            chips::row(ui, |row_ui| active_line(row_ui, &mut action));
         }
     } else {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
+        ui.horizontal(|row_ui| {
+            row_ui.spacing_mut().item_spacing.x = 6.0;
             if filter_count > 0 {
-                active_line(ui, &mut action);
-                ui.add_space(10.0);
+                active_line(row_ui, &mut action);
+                row_ui.add_space(10.0);
             }
-            controls(ui, &mut action);
+            controls(row_ui, &mut action);
         });
     }
 

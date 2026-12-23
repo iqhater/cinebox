@@ -203,12 +203,16 @@ impl TorrentsScreen {
         });
 
         let mut overlay = std::mem::take(&mut self.filters);
+        let mut close_filters = false;
         if let Some(state) = &mut self.state {
             overlay.paint(ui, theme, "cinebox-torrent-filters", |ui, theme| {
-                list::filters_drawer(ui, state, theme);
+                close_filters = list::filters_drawer(ui, state, theme);
             });
         }
         self.filters = overlay;
+        if close_filters {
+            self.filters.begin_close(now);
+        }
 
         let open_files = self.state.as_mut().filter(|state| compact.is_none() && state.files.is_open());
         if let Some(state) = open_files {

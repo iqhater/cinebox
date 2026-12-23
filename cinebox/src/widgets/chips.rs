@@ -33,6 +33,11 @@ pub(crate) fn chip(ui: &mut Ui, theme: &Theme, label: &str, active: bool) -> boo
     button::label(ui, theme, label, Opts::chip(active))
 }
 
+/// A rounded pill chip with the medium face, as in the filter panels.
+pub(crate) fn pill_chip(ui: &mut Ui, theme: &Theme, label: &str, active: bool) -> bool {
+    button::label(ui, theme, label, Opts::chip(active).pill().medium())
+}
+
 /// One chip per option, the current one filled; `true` when the choice changed.
 pub(crate) fn single_row<T: Copy + PartialEq, L: AsRef<str>>(
     ui: &mut Ui,
@@ -46,6 +51,28 @@ pub(crate) fn single_row<T: Copy + PartialEq, L: AsRef<str>>(
         for option in options {
             let is_on = *value == *option;
             if chip(ui, theme, label(*option).as_ref(), is_on) && !is_on {
+                *value = *option;
+                changed = true;
+            }
+        }
+
+        changed
+    })
+}
+
+/// [`single_row`] in the pill style used by filter panels.
+pub(crate) fn pill_single_row<T: Copy + PartialEq, L: AsRef<str>>(
+    ui: &mut Ui,
+    theme: &Theme,
+    value: &mut T,
+    options: &[T],
+    label: impl Fn(T) -> L,
+) -> bool {
+    row(ui, |ui| {
+        let mut changed = false;
+        for option in options {
+            let is_on = *value == *option;
+            if pill_chip(ui, theme, label(*option).as_ref(), is_on) && !is_on {
                 *value = *option;
                 changed = true;
             }
@@ -76,6 +103,38 @@ pub(crate) fn multi_row<T: Copy + PartialEq>(
         for opt in options {
             let active = selected.contains(opt);
             if !chip(ui, theme, &label(*opt), active) {
+                continue;
+            }
+
+            toggle(selected, *opt);
+            changed = true;
+        }
+
+        changed
+    })
+}
+
+/// [`multi_row`] in the pill style used by filter panels.
+pub(crate) fn pill_multi_row<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    theme: &Theme,
+    selected: &mut Vec<T>,
+    options: &[T],
+    label: impl Fn(T) -> String,
+) -> bool {
+    row(ui, |ui| {
+        let mut changed = false;
+        let any_on = selected.is_empty();
+        let any_clicked = pill_chip(ui, theme, t!("filter.any").as_ref(), any_on);
+
+        if any_clicked && !any_on {
+            selected.clear();
+            changed = true;
+        }
+
+        for opt in options {
+            let active = selected.contains(opt);
+            if !pill_chip(ui, theme, &label(*opt), active) {
                 continue;
             }
 

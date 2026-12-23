@@ -26,7 +26,7 @@ pub(crate) use onboarding::OnboardingScreen;
 pub(crate) use person::PersonScreen;
 pub(crate) use player::PlayerScreen;
 pub(crate) use search::SearchScreen;
-pub(crate) use section::SectionScreen;
+pub(crate) use section::{SectionScreen, SectionView};
 pub(crate) use settings::SettingsScreen;
 pub(crate) use torrents::TorrentsScreen;
 

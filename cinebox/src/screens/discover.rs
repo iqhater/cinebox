@@ -375,7 +375,7 @@ pub(super) fn filters_button(ui: &mut Ui, theme: &Theme, open: bool, count: usiz
 pub(super) fn sort_combo(ui: &mut Ui, theme: &Theme, sort: &mut DiscoverSort, kind: MediaKind, height: f32) -> bool {
     let options = DiscoverSort::available(kind);
     let labels = options.iter().map(|&option| crate::i18n::discover_sort_label(option).into_owned());
-    let width = combo::fit_width_in(ui, theme.medium_font(theme.text_body), labels);
+    let width = combo::fit_width_in(ui, &theme.medium_font(theme.text_body), labels);
     let choices = Choices { options, label: |option| crate::i18n::discover_sort_label(option).into_owned() };
     let closed = combo::Closed { id: "discover-sort", height, is_pill: true, is_medium: true };
     let mut changed = false;

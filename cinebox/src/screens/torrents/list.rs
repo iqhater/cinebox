@@ -10,7 +10,7 @@ use egui::{
     Align, Color32, Direction, FontId, Frame, Galley, Layout, Margin, Rect, Response, Sense, Stroke, StrokeKind, Ui,
     Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
-use egui_material_icons::icons::{ICON_CLOSE, ICON_FILTER_LIST, ICON_REFRESH};
+use egui_material_icons::icons::{ICON_CLOSE, ICON_FILTER_LIST, ICON_REFRESH, ICON_TUNE};
 use rust_i18n::t;
 
 use super::state::{TorrentHits, TorrentState};
@@ -122,7 +122,7 @@ fn toolbar(ui: &mut Ui, state: &mut TorrentState, theme: &Theme, filters: &mut O
 
     let is_loading = matches!(state.hits, TorrentHits::Loading);
     let sort_labels = SortMode::ALL.iter().map(|&mode| sort_label(mode).into_owned());
-    let sort_size = vec2(combo::fit_width(ui, sort_labels), combo::HEIGHT);
+    let sort_size = vec2(combo::fit_width_in(ui, &theme.medium_font(theme.text_body), sort_labels), combo::HEIGHT);
     let refresh_size = vec2(refresh_width(ui, theme), combo::HEIGHT);
 
     // The list's own insets, so the toolbar edges line up with the rows: focus ring room and scrollbar gutter.
@@ -134,7 +134,8 @@ fn toolbar(ui: &mut Ui, state: &mut TorrentState, theme: &Theme, filters: &mut O
             ui.allocate_ui_with_layout(sort_size, Layout::left_to_right(Align::Center), |ui| {
                 let label = |mode| sort_label(mode).into_owned();
                 let choices = Choices { options: SortMode::ALL, label };
-                combo::show_with(ui, theme, "torrent-sort", &mut state.sort, choices);
+                let closed = Closed { id: "torrent-sort", height: combo::HEIGHT, is_pill: true, is_medium: true };
+                combo::show_sized_checked(ui, theme, closed, &mut state.sort, choices);
             });
 
             filter_buttons(ui, state, theme, filters);
@@ -174,7 +175,7 @@ fn toolbar(ui: &mut Ui, state: &mut TorrentState, theme: &Theme, filters: &mut O
 fn compact_toolbar(ui: &mut Ui, state: &mut TorrentState, theme: &Theme, filters: &mut Overlay) -> bool {
     let is_loading = matches!(state.hits, TorrentHits::Loading);
     let sort_labels = SortMode::ALL.iter().map(|&mode| sort_label(mode).into_owned());
-    let sort_size = vec2(combo::fit_width(ui, sort_labels), button::TOUCH_H);
+    let sort_size = vec2(combo::fit_width_in(ui, &theme.medium_font(theme.text_body), sort_labels), button::TOUCH_H);
     let touch = vec2(button::TOUCH_H, button::TOUCH_H);
     let edges = Margin { left: ring_inset(ui.ctx()), right: scroll::SCROLL_GUTTER, ..Margin::ZERO };
 
@@ -184,8 +185,8 @@ fn compact_toolbar(ui: &mut Ui, state: &mut TorrentState, theme: &Theme, filters
             ui.allocate_ui_with_layout(sort_size, Layout::left_to_right(Align::Center), |ui| {
                 let label = |mode| sort_label(mode).into_owned();
                 let choices = Choices { options: SortMode::ALL, label };
-                let closed = Closed { id: "torrent-sort", height: button::TOUCH_H, is_pill: false, is_medium: false };
-                combo::show_sized(ui, theme, closed, &mut state.sort, choices);
+                let closed = Closed { id: "torrent-sort", height: button::TOUCH_H, is_pill: true, is_medium: true };
+                combo::show_sized_checked(ui, theme, closed, &mut state.sort, choices);
             });
 
             let filters_response = filters_icon(ui, theme, filters.is_open(), state.filter.active_count());
@@ -223,17 +224,34 @@ fn compact_toolbar(ui: &mut Ui, state: &mut TorrentState, theme: &Theme, filters
     frame.inner
 }
 
-/// The filter icon, with the number of active filters beside it.
+/// The filter icon, with a count badge when filters are active.
 fn filters_icon(ui: &mut Ui, theme: &Theme, open: bool, count: usize) -> Response {
     let title = t!("filter.filters");
     let icon = ICON_FILTER_LIST.rich_text().size(theme.text_icon).color(theme.title);
-    let opts = Opts::secondary(vec2(button::TOUCH_H, button::TOUCH_H)).selected(open || count > 0);
-    if count == 0 {
-        return button::add_named(ui, theme, icon, opts, Some(&title));
+    let pad_y = button::icon_label_pad_y(ui, theme, ICON_FILTER_LIST, button::TOUCH_H);
+    let opts = Opts::secondary(vec2(button::TOUCH_H, button::TOUCH_H)).selected(open).pill().pad_y(pad_y);
+    let response = button::add_named(ui, theme, icon, opts, Some(&title));
+
+    if count > 0 {
+        paint_count_badge(ui, theme, response.rect, count);
     }
 
-    let number = text::row_title(theme, count.to_string());
-    button::add_named(ui, theme, (icon, number), opts, Some(&title))
+    response
+}
+
+/// A small accent badge on the top-right corner of a square icon button.
+fn paint_count_badge(ui: &Ui, theme: &Theme, rect: Rect, count: usize) {
+    let text = count.to_string();
+    let font = theme.medium_font(theme.text_small);
+    let fg = theme.btn_primary_fg;
+    let galley = ui.painter().layout_no_wrap(text, font, fg);
+    let h = 18.0;
+    let w = (galley.size().x + 8.0).max(h);
+    let center = pos2(rect.right() - w * 0.5 - 2.0, rect.top() + h * 0.5 + 2.0);
+    let badge = Rect::from_center_size(center, vec2(w, h));
+    ui.painter().rect_filled(badge, theme.rounding(h / 2.0), theme.accent);
+    let pos = center - galley.size() * 0.5;
+    ui.painter().galley(pos, galley, fg);
 }
 
 /// How many releases were found, once they are in, at the size of the button labels next to it.
@@ -242,7 +260,7 @@ fn hit_count(ui: &Ui, state: &TorrentState, theme: &Theme) -> Option<Arc<Galley>
 
     let text = count_text(state.visible.len(), hits.len());
 
-    Some(ui.painter().layout_no_wrap(text, theme.ui_font(theme.text_body), theme.label))
+    Some(ui.painter().layout_no_wrap(text, theme.medium_font(theme.text_body), theme.label))
 }
 
 fn pill_width(text: &Galley) -> f32 {
@@ -257,7 +275,7 @@ fn count_pill(ui: &mut Ui, theme: &Theme, text: Arc<Galley>, height: f32) {
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &label));
 
     let stroke = theme.edge();
-    let radius = theme.rounding(theme.radius_card);
+    let radius = theme.rounding(height / 2.0);
     ui.painter().rect(rect, radius, theme.input_bg, stroke, StrokeKind::Inside);
 
     let pos = rect.center() - (text.size() * 0.5);
@@ -284,7 +302,7 @@ fn refresh_button(ui: &mut Ui, theme: &Theme, height: f32) -> bool {
     let label = t!("torrents.refresh");
     let icon_font = FontId::new(theme.text_icon, ICON_REFRESH.font_family());
     let pad_y = button::fit_pad_y(ui, height, &[icon_font]);
-    let opts = Opts::secondary(vec2(height, height)).pad_y(pad_y);
+    let opts = Opts::secondary(vec2(height, height)).pill().pad_y(pad_y);
     let icon = ICON_REFRESH.rich_text().size(theme.text_icon).color(theme.title);
 
     let response = button::add_named(ui, theme, icon, opts, Some(&label));
@@ -320,43 +338,82 @@ fn filter_buttons(ui: &mut Ui, state: &mut TorrentState, theme: &Theme, filters:
 
 fn filters_button(ui: &mut Ui, theme: &Theme, open: bool, count: usize) -> Response {
     let title = t!("filter.filters");
-    let label = if count > 0 { format!("{title} ({count})") } else { title.into_owned() };
-
     let size = vec2(FILTERS_BTN_W, combo::HEIGHT);
     let pad_y = button::icon_label_pad_y(ui, theme, ICON_FILTER_LIST, combo::HEIGHT);
-    let opts = Opts::secondary(size).selected(open || count > 0).pad_y(pad_y);
+    let opts = Opts::secondary(size).selected(open).pill().pad_y(pad_y).medium();
 
-    button::icon_label_response(ui, theme, ICON_FILTER_LIST, &label, opts)
+    if count == 0 {
+        return button::icon_label_response(ui, theme, ICON_FILTER_LIST, title.as_ref(), opts);
+    }
+
+    let badged = button::Badged { icon: ICON_FILTER_LIST, label: title.as_ref(), count };
+    button::icon_label_badge_response(ui, theme, &badged, opts)
 }
 
 fn reset_chip(ui: &mut Ui, theme: &Theme) -> Response {
     let pad_y = button::icon_label_pad_y(ui, theme, ICON_CLOSE, combo::HEIGHT);
-    let opts = Opts::chip(true).pad_y(pad_y);
+    let opts = Opts::link(vec2(0.0, combo::HEIGHT)).pill().pad_y(pad_y).medium();
 
     button::icon_label_response(ui, theme, ICON_CLOSE, t!("filter.reset").as_ref(), opts)
 }
 
-pub(super) fn filters_drawer(ui: &mut Ui, state: &mut TorrentState, theme: &Theme) {
-    heading::drawer(ui, theme, t!("filter.filters").as_ref());
+pub(super) fn filters_drawer(ui: &mut Ui, state: &mut TorrentState, theme: &Theme) -> bool {
+    let is_compact = platform::compact(ui.ctx()).is_some();
+    let control_h = if is_compact { button::TOUCH_H } else { combo::HEIGHT };
+    let mut close = false;
+
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.label(ICON_TUNE.rich_text().size(theme.text_icon_lg).color(theme.title));
+        heading::drawer(ui, theme, t!("filter.filters").as_ref());
+
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let close_hint = t!("window.close");
+            let ghost = button::Ghost {
+                icon: ICON_CLOSE,
+                icon_size: theme.text_icon_md,
+                hint: close_hint.as_ref(),
+                size: vec2(control_h, control_h),
+                radius: control_h / 2.0,
+                idle: Color32::TRANSPARENT,
+                hover: theme.widget_hover,
+                is_enabled: true,
+            };
+            if button::pointing(button::ghost(ui, theme, &ghost)).clicked() {
+                close = true;
+            }
+
+            if state.filter.active_count() > 0 {
+                let reset = t!("filter.reset");
+                let pad_y = button::icon_label_pad_y(ui, theme, ICON_REFRESH, control_h);
+                let opts = Opts::link(vec2(0.0, control_h)).pill().pad_y(pad_y).medium();
+                if button::icon_label(ui, theme, ICON_REFRESH, reset.as_ref(), opts) {
+                    state.filter = cinebox_indexer::TorrentFilter::default();
+                }
+            }
+        });
+    });
 
     ui.add_space(12.0);
-    if reset_button(ui, theme) {
-        state.filter = cinebox_indexer::TorrentFilter::default();
-    }
 
-    ui.add_space(8.0);
     scroll::vertical(ui, "torrent-filters", |ui| {
-        ui.spacing_mut().item_spacing.y = 10.0;
+        ui.spacing_mut().item_spacing.y = 6.0;
         section_label(ui, theme, t!("filter.quality").as_ref());
-        chips::multi_row(ui, theme, &mut state.filter.quality, QualityBand::ALL, |band| band.label().to_owned());
+        chips::pill_multi_row(ui, theme, &mut state.filter.quality, QualityBand::ALL, |band| band.label().to_owned());
 
+        section_divider(ui, theme);
         section_label(ui, theme, t!("filter.hdr").as_ref());
         tri_row(ui, theme, &mut state.filter.hdr);
+
+        section_divider(ui, theme);
         section_label(ui, theme, t!("filter.dolby").as_ref());
         tri_row(ui, theme, &mut state.filter.dolby);
+
+        section_divider(ui, theme);
         section_label(ui, theme, t!("filter.subs").as_ref());
         tri_row(ui, theme, &mut state.filter.subs);
 
+        section_divider(ui, theme);
         let hits = match &state.hits {
             TorrentHits::Ready(hits) => hits.as_slice(),
             TorrentHits::Loading | TorrentHits::Failed(_) => &[],
@@ -366,38 +423,92 @@ pub(super) fn filters_drawer(ui: &mut Ui, state: &mut TorrentState, theme: &Them
         let voice_choices = Choices { options: &voices, label: |voice| voice_label(voice).into_owned() };
         section_label(ui, theme, t!("filter.translation").as_ref());
         multiselect::show_with(ui, theme, "torrent-voice", &mut state.filter.voice, voice_choices);
+        if !state.filter.voice.is_empty() {
+            ui.add_space(2.0);
+            selected_chips(ui, theme, &mut state.filter.voice, |voice| voice_label(voice).into_owned());
+        }
 
+        section_divider(ui, theme);
         let lang_choices = Choices { options: AudioLang::ALL, label: |lang| audio_lang_label(lang).into_owned() };
         section_label(ui, theme, t!("filter.language").as_ref());
         multiselect::show_with(ui, theme, "torrent-lang", &mut state.filter.lang, lang_choices);
+        if !state.filter.lang.is_empty() {
+            ui.add_space(2.0);
+            selected_chips(ui, theme, &mut state.filter.lang, |lang| audio_lang_label(lang).into_owned());
+        }
 
         let years = year_options(hits, state.year, &state.filter.year);
         if years.len() > 1 {
+            section_divider(ui, theme);
             let year_choices = Choices { options: &years, label: |year: u16| year.to_string() };
             section_label(ui, theme, t!("filter.year").as_ref());
             multiselect::show_with(ui, theme, "torrent-year", &mut state.filter.year, year_choices);
+            if !state.filter.year.is_empty() {
+                ui.add_space(2.0);
+                selected_chips(ui, theme, &mut state.filter.year, |year| year.to_string());
+            }
         }
 
         let seasons = if state.kind == MediaKind::Tv { season_options(hits) } else { Vec::new() };
         if !seasons.is_empty() {
+            section_divider(ui, theme);
             let season_label = |season| format!("{} {season}", t!("media.season"));
             let season_choices = Choices { options: &seasons, label: season_label };
             section_label(ui, theme, t!("media.season").as_ref());
             multiselect::show_with(ui, theme, "torrent-season", &mut state.filter.season, season_choices);
+            if !state.filter.season.is_empty() {
+                ui.add_space(2.0);
+                selected_chips(ui, theme, &mut state.filter.season, |season| {
+                    format!("{} {season}", t!("media.season"))
+                });
+            }
         }
     });
 
     state.apply_filter_sort();
+    close
 }
 
 fn section_label(ui: &mut Ui, theme: &Theme, label: &str) {
-    ui.add_space(4.0);
     ui.label(text::title(theme, label, theme.text_section));
-    ui.add_space(4.0);
+    ui.add_space(6.0);
+}
+
+fn section_divider(ui: &mut Ui, theme: &Theme) {
+    ui.add_space(14.0);
+    widgets::horizontal_rule(ui, theme);
+    ui.add_space(14.0);
+}
+
+fn selected_chips<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    theme: &Theme,
+    selected: &mut Vec<T>,
+    label: impl Fn(T) -> String,
+) -> bool {
+    if selected.is_empty() {
+        return false;
+    }
+
+    let mut remove = None;
+    chips::row(ui, |ui| {
+        for item in selected.iter() {
+            let text = label(*item);
+            let pad_y = button::icon_label_pad_y(ui, theme, ICON_CLOSE, button::CHIP_H);
+            let opts = Opts::secondary(vec2(button::CHIP_MIN_W, button::CHIP_H)).pill().pad_y(pad_y).medium();
+            if button::label_icon(ui, theme, &text, ICON_CLOSE, opts) {
+                remove = Some(*item);
+            }
+        }
+    });
+
+    let Some(item) = remove else { return false };
+    selected.retain(|value| *value != item);
+    true
 }
 
 fn tri_row(ui: &mut Ui, theme: &Theme, value: &mut TriChoice) {
-    chips::single_row(ui, theme, value, TriChoice::ALL, tri_label);
+    chips::pill_single_row(ui, theme, value, TriChoice::ALL, tri_label);
 }
 
 fn tri_label(choice: TriChoice) -> std::borrow::Cow<'static, str> {
@@ -437,12 +548,6 @@ fn audio_lang_label(lang: AudioLang) -> std::borrow::Cow<'static, str> {
         AudioLang::De => t!("lang.de"),
         AudioLang::Fr => t!("lang.fr"),
     }
-}
-
-fn reset_button(ui: &mut Ui, theme: &Theme) -> bool {
-    let width = ui.available_width();
-    let height = if platform::compact(ui.ctx()).is_some() { button::TOUCH_H } else { 36.0 };
-    button::icon_label(ui, theme, ICON_CLOSE, t!("filter.reset").as_ref(), Opts::secondary(vec2(width, height)))
 }
 
 /// What every row needs from the title the list is for.
