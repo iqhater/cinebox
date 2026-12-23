@@ -1,0 +1,24 @@
+name: cinebox
+
+services:
+  seedpipe:
+    image: ghcr.io/lieranderl/seedpipe:latest
+    container_name: seedpipe
+    restart: unless-stopped
+    command: serve --no-upnp --web-ui
+    environment:
+      - SEEDPIPE_TOKEN=${SEEDPIPE_TOKEN}
+      - SEEDPIPE_STATE_DIR=/data
+      - SEEDPIPE_LISTEN=0.0.0.0:7373
+      - SEEDPIPE_LAN_CONTROL=1
+      - SEEDPIPE_BT_PORT=6881
+    ports:
+      - "7373:7373"
+      - "6881:6881"
+      - "6881:6881/udp"
+    volumes:
+      - seedpipe:/data
+
+volumes:
+  seedpipe:
+    external: true
