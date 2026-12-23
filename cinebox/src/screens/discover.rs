@@ -372,7 +372,8 @@ fn filters_drawer(ui: &mut Ui, section: Section, filters: &mut DiscoverFilters, 
 
 fn section_label(ui: &mut Ui, theme: &Theme, label: &str) {
     ui.add_space(14.0);
-    ui.label(text::field_label(theme, label));
+    ui.label(text::title(theme, label, theme.text_section));
+    ui.add_space(6.0);
 }
 
 /// "Any" (`any_label`) or one of `options`.

@@ -7,7 +7,7 @@
 use cinebox_core::{HomeRowId, StoreError};
 use egui::{Id, Key, Order, vec2};
 
-use super::home::home_tv;
+use super::home::{SHELF_LENGTHS, home_tv};
 use super::{Arrow, Part, Tv};
 use crate::app::nav::Screen;
 use crate::widgets::{focus, search};
@@ -115,7 +115,11 @@ fn reading_home_again_keeps_the_focus() -> Result<(), StoreError> {
     tv.focus_on(poster);
 
     tv.app().reload_home();
-    tv.wait_for_stops(1);
+    // Replace the previous frame's stops first: while Home rereads its shelves it shows a spinner,
+    // and the rail and header stops stay behind.
+    tv.frame();
+    let titles = usize::try_from(SHELF_LENGTHS.iter().sum::<u32>()).unwrap_or(usize::MAX);
+    tv.wait_for_stops(titles);
     tv.settle();
 
     assert_eq!(tv.focused(), Some(poster), "the same title is still there, so is the focus");

@@ -30,20 +30,20 @@ pub(crate) fn row(ui: &mut Ui, theme: &Theme, vote: Option<f32>, status: Option<
         if let Some(vote) = vote {
             pill(ui, theme, |ui| {
                 let score = format!("{vote:.1}");
-                ui.label(text::plain(score, theme.text_subtitle, theme.rate));
+                ui.label(text::medium(theme, score, theme.text_subtitle, theme.rate));
                 ui.label(text::caption(theme, "TMDB"));
             });
         }
 
         if let Some(status) = status {
             pill(ui, theme, |ui| {
-                ui.label(text::plain(status, theme.text_subtitle, theme.title));
+                ui.label(text::medium(theme, status, theme.text_subtitle, theme.title));
             });
         }
 
         if let Some(cert) = cert {
             pill(ui, theme, |ui| {
-                ui.label(text::plain(cert, theme.text_subtitle, theme.title));
+                ui.label(text::medium(theme, cert, theme.text_subtitle, theme.title));
             });
         }
     });

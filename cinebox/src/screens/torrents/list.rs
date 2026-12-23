@@ -392,7 +392,8 @@ pub(super) fn filters_drawer(ui: &mut Ui, state: &mut TorrentState, theme: &Them
 
 fn section_label(ui: &mut Ui, theme: &Theme, label: &str) {
     ui.add_space(4.0);
-    ui.label(text::field_label(theme, label));
+    ui.label(text::title(theme, label, theme.text_section));
+    ui.add_space(4.0);
 }
 
 fn tri_row(ui: &mut Ui, theme: &Theme, value: &mut TriChoice) {

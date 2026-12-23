@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For Seedpipe, Save torrents on the server also keeps the playback position: Seedpipe remembers positions only for saved torrents, so the separate Remember position on the server switch is gone for Seedpipe. Temporary torrents keep progress only on this device.
 - The speed test is hidden for Seedpipe, whose API has no equivalent.
 - On the desktop and TV, the side menu now stays open on every screen except playback, with Back above Home and Settings at the bottom. In the player the sidebar hides and Back sits next to the title. The settings panel still opens on the right.
+- The interface and the Android TV banner now use the Onest font in three weights instead of IBM Plex Sans.
+- Movie titles and section headings are bolder, while ratings, genres, facts and cast names use an emphasized weight and the year/country line above a title is muted.
+- The add-to-list menu, side menu and filter headers have larger, bolder text. Menu icons line up with their labels, and filter headers have space above their chips.
+
+### Fixed
+
+- Movie titles in Indian scripts (Tamil, Telugu, Malayalam, Kannada, Bengali, Punjabi, Gujarati and Odia) show correctly instead of question marks.
 
 ## [0.12.1] - 2026-12-21
 

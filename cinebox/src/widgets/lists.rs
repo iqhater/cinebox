@@ -1,7 +1,7 @@
 //! Icons and the add-to-list popover for user lists.
 
 use cinebox_core::{LibraryList, LibraryMark, ListStatus};
-use egui::{Align, Color32, Layout, Rect, Sense, Ui, vec2};
+use egui::{Color32, FontId, Rect, Sense, Ui, pos2, vec2};
 use egui_material_icons::MaterialIcon;
 use egui_material_icons::icons::{
     ICON_BOOKMARK_ADD, ICON_CHECK, ICON_CHECK_CIRCLE, ICON_DELETE, ICON_DO_NOT_DISTURB_ON, ICON_FAVORITE,
@@ -11,7 +11,6 @@ use rust_i18n::t;
 
 use crate::theme::Theme;
 use crate::widgets::button;
-use crate::widgets::text;
 
 const ROW_H: f32 = 36.0;
 const MENU_W: f32 = 240.0;
@@ -111,19 +110,25 @@ fn row(ui: &mut Ui, theme: &Theme, row: &Row<'_>) -> bool {
     response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, is_active, label));
 
     let fills = button::RowFills { idle: Color32::TRANSPARENT, selected: is_active.then_some(theme.widget_active) };
-    ui.painter().rect_filled(rect, theme.rounding(theme.radius_card), button::row_fill(theme, &response, fills));
+    let painter = ui.painter();
+    painter.rect_filled(rect, theme.rounding(theme.radius_card), button::row_fill(theme, &response, fills));
 
     let inner = Rect::from_min_max(rect.min + vec2(10.0, 0.0), rect.max - vec2(10.0, 0.0));
-    ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(Layout::left_to_right(Align::Center)), |ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        ui.label(icon.rich_text().size(theme.text_icon_md).color(tint));
-        ui.label(text::row_title(theme, label));
-        if is_active {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(ICON_CHECK.rich_text().size(theme.text_icon).color(theme.title));
-            });
-        }
-    });
+    let center_y = rect.center().y;
+    let icon_font = FontId::new(theme.text_icon_md, icon.font_family());
+    let icon = painter.layout_no_wrap(icon.codepoint.to_owned(), icon_font, tint);
+    let label = painter.layout_no_wrap(label.to_owned(), theme.medium_font(theme.text_section), theme.title);
+    let icon_pos = pos2(inner.left(), center_y - icon.mesh_bounds.center().y);
+    let label_pos = pos2(icon_pos.x + icon.size().x + 10.0, center_y - label.size().y * 0.5);
+    painter.galley(icon_pos, icon, tint);
+    painter.galley(label_pos, label, theme.title);
+
+    if is_active {
+        let check_font = FontId::new(theme.text_icon, ICON_CHECK.font_family());
+        let check = painter.layout_no_wrap(ICON_CHECK.codepoint.to_owned(), check_font, theme.title);
+        let check_pos = pos2(inner.right() - check.size().x, center_y - check.mesh_bounds.center().y);
+        painter.galley(check_pos, check, theme.title);
+    }
 
     response.clicked()
 }

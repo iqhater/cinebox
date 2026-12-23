@@ -41,7 +41,7 @@ pub(crate) const NAMES_GAP: f32 = 4.0;
 
 pub(crate) fn names(ui: &mut Ui, theme: &Theme, names: &Names<'_>) {
     if !names.head.is_empty() {
-        ui.label(text::plain(names.head, names.head_size, theme.title));
+        ui.label(text::plain(names.head, names.head_size, theme.muted_bright));
         ui.add_space(names.gap);
     }
 

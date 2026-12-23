@@ -16,6 +16,12 @@ pub(crate) fn plain(text: impl Into<String>, size: f32, color: Color32) -> RichT
     RichText::new(text).size(size).color(color)
 }
 
+/// Emphasized value in the medium face at a size and color the call site owns.
+#[must_use]
+pub(crate) fn medium(theme: &Theme, text: impl Into<String>, size: f32, color: Color32) -> RichText {
+    RichText::new(text).font(theme.medium_font(size)).color(color)
+}
+
 /// Secondary detail under a title: dates, places, counts, hints.
 #[must_use]
 pub(crate) fn note(theme: &Theme, text: impl Into<String>) -> RichText {

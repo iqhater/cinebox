@@ -33,11 +33,11 @@ fn main() -> Result<()> {
     save(&render(&tree, BANNER_W, BANNER_H)?, &res.join("drawable-xhdpi/banner.png"))
 }
 
-/// `href="icon.svg"` and the Plex font resolve against the app assets.
+/// `href="icon.svg"` and the Onest font resolve against the app assets.
 fn options(assets: &Path) -> Result<usvg::Options<'static>> {
     let mut options = usvg::Options { resources_dir: Some(assets.to_path_buf()), ..usvg::Options::default() };
 
-    let font = assets.join("fonts/IBMPlexSans-Medium.ttf");
+    let font = assets.join("fonts/Onest-VariableFont_wght.ttf");
     options.fontdb_mut().load_font_file(&font).with_context(|| format!("load {}", font.display()))?;
 
     Ok(options)
@@ -48,7 +48,7 @@ fn banner_svg() -> String {
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{BANNER_W}" height="{BANNER_H}">
   <rect width="{BANNER_W}" height="{BANNER_H}" fill="#0e0e15"/>
   <image x="28" y="46" width="88" height="88" href="icon.svg"/>
-  <text x="132" y="104" font-family="IBM Plex Sans" font-weight="500" font-size="40"
+  <text x="132" y="104" font-family="Onest" font-weight="500" font-size="40"
         fill="#f5f5f7">Cinebox</text>
 </svg>"##
     )

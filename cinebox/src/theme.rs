@@ -253,6 +253,13 @@ impl Theme {
         fonts::title(size)
     }
 
+    /// Emphasized values and names.
+    #[must_use]
+    #[expect(clippy::unused_self, reason = "widgets take every style from the theme they hold")]
+    pub(crate) fn medium_font(&self, size: f32) -> FontId {
+        fonts::medium(size)
+    }
+
     /// Primary action labels.
     #[must_use]
     #[expect(clippy::unused_self, reason = "widgets take every style from the theme they hold")]

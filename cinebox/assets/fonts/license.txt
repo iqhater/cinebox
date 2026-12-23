@@ -1,4 +1,13 @@
+Onest
+Copyright 2021 The Onest Project Authors (https://github.com/simpals/onest)
+
+IBM Plex Sans
+Also IBM Plex Sans Arabic, Hebrew, Devanagari, Thai, SC, TC, JP and KR.
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+
+Noto Sans
+Also Noto Sans Bengali, Gurmukhi, Gujarati, Kannada, Malayalam, Oriya, Tamil and Telugu.
+Copyright 2022–2025 The Noto Project Authors (https://github.com/notofonts)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

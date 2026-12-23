@@ -539,7 +539,7 @@ fn rating_group(ui: &mut Ui, details: &MediaDetails, theme: &Theme, column_botto
     }
 
     if has_bits {
-        ui.label(text::plain(bits.join(" | "), theme.text_section, theme.title));
+        ui.label(text::medium(theme, bits.join(" | "), theme.text_section, theme.title));
     }
 }
 
@@ -666,7 +666,7 @@ fn ready_narrow(ui: &mut Ui, details: &MediaDetails, svc: &Services, theme: &The
             }
 
             ui.add_space(RATING_BITS_GAP);
-            ui.label(text::row_title(theme, bits.join(" | ")));
+            ui.label(text::medium(theme, bits.join(" | "), theme.text_body, theme.title));
         });
 
         narrow_rating(ui, details, theme);
@@ -1019,7 +1019,7 @@ fn fact(ui: &mut Ui, label: &str, value: &str, theme: &Theme) {
 
 fn fact_lines(ui: &mut Ui, label: &str, value: &str, theme: &Theme) {
     ui.label(text::note(theme, label));
-    ui.label(text::plain(value, theme.text_section, theme.title));
+    ui.label(text::medium(theme, value, theme.text_section, theme.title));
 }
 
 /// Two facts to a row, each wrapping in its half.
@@ -1080,7 +1080,7 @@ impl CardSize {
         let role_rows = f32::from(self.role_rows);
         let (name_slot, role_slot) = ui.ctx().fonts_mut(|f| {
             (
-                f.row_height(&theme.ui_font(self.name_size)) * 2.0,
+                f.row_height(&theme.medium_font(self.name_size)) * 2.0,
                 f.row_height(&theme.ui_font(self.role_size)) * role_rows,
             )
         });
@@ -1103,7 +1103,7 @@ struct CardFace<'a> {
 fn paint_card(ui: &Ui, theme: &Theme, rect: Rect, size: &CardSize, face: &CardFace<'_>) -> Rect {
     let pad = theme.ring_pad();
     let name_wrap = Wrap { color: theme.title, font_size: size.name_size, width: size.tile_w, max_rows: 2 };
-    let name = poster::wrap_lines(ui, theme, face.name, name_wrap);
+    let name = poster::wrap_lines_in(ui, face.name, name_wrap, theme.medium_font(size.name_size));
     let role_rows = usize::from(size.role_rows);
     let role_wrap = Wrap { color: theme.muted, font_size: size.role_size, max_rows: role_rows, ..name_wrap };
     let role = poster::wrap_lines(ui, theme, face.role, role_wrap);

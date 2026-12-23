@@ -332,7 +332,12 @@ fn wrap_title(ui: &Ui, title: &str, theme: &Theme, width: f32, scale: f32) -> st
 /// The actual layout is memoized by egui's galley cache (keyed by the job),
 /// so repeated frames only pay for building the `LayoutJob`.
 pub(crate) fn wrap_lines(ui: &Ui, theme: &Theme, text: &str, wrap: Wrap) -> std::sync::Arc<egui::Galley> {
-    let mut job = LayoutJob::simple(text.to_owned(), theme.ui_font(wrap.font_size), wrap.color, wrap.width);
+    wrap_lines_in(ui, text, wrap, theme.ui_font(wrap.font_size))
+}
+
+/// [`wrap_lines`] in an explicitly chosen face, e.g. a weight other than regular.
+pub(crate) fn wrap_lines_in(ui: &Ui, text: &str, wrap: Wrap, font: FontId) -> std::sync::Arc<egui::Galley> {
+    let mut job = LayoutJob::simple(text.to_owned(), font, wrap.color, wrap.width);
     job.wrap.max_rows = wrap.max_rows;
     job.wrap.break_anywhere = false;
     job.wrap.overflow_character = Some('…');

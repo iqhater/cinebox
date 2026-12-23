@@ -262,24 +262,16 @@ fn item_ui(ui: &Ui, item: &Item, theme: &Theme) -> bool {
 
     let foreground = if is_active { theme.title } else { theme.muted_bright };
     let icon_center = pos2(rect.left() + (WIDTH - ITEM_INSET * 2.0) * 0.5, rect.center().y);
-    painter.text(
-        icon_center,
-        egui::Align2::CENTER_CENTER,
-        icon.codepoint,
-        egui::FontId::new(theme.text_icon_lg, icon.font_family()),
-        foreground,
-    );
+    let icon_font = egui::FontId::new(theme.text_icon_lg, icon.font_family());
+    let icon = painter.layout_no_wrap(icon.codepoint.to_owned(), icon_font, foreground);
+    let icon_pos = pos2(icon_center.x - icon.mesh_bounds.center().x, icon_center.y - icon.mesh_bounds.center().y);
+    painter.galley(icon_pos, icon, foreground);
 
     if reveal > 0.0 {
-        let text_pos = pos2(rect.left() + WIDTH - ITEM_INSET, rect.center().y);
         let color = foreground.gamma_multiply(reveal);
-        painter.with_clip_rect(rect).text(
-            text_pos,
-            egui::Align2::LEFT_CENTER,
-            text,
-            theme.ui_font(theme.text_label),
-            color,
-        );
+        let text = painter.layout_no_wrap(text.to_owned(), theme.medium_font(theme.text_section), color);
+        let text_pos = pos2(rect.left() + WIDTH - ITEM_INSET, rect.center().y - text.size().y * 0.5);
+        painter.with_clip_rect(rect).galley(text_pos, text, color);
     }
 
     response.clicked()
