@@ -200,7 +200,10 @@ fn screen_ui(app: &mut App, ui: &mut Ui, screen: Screen, theme: &Theme) -> Optio
 
     match screen {
         Screen::Home => app.home.ui(ui, &mut app.services, theme),
-        Screen::Section { section } => app.section.ui(ui, &mut app.services, theme, section),
+        Screen::Section { section } => {
+            let filters = app.discover.filters_for(section);
+            app.section.ui(ui, &mut app.services, theme, section, filters)
+        }
         Screen::Category { id } => app.category.ui(ui, &mut app.services, theme, id),
         Screen::Discover { section } => app.discover.ui(ui, &mut app.services, theme, section),
         Screen::Library => app.library.ui(ui, &app.services, theme),

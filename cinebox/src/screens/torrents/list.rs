@@ -184,7 +184,7 @@ fn compact_toolbar(ui: &mut Ui, state: &mut TorrentState, theme: &Theme, filters
             ui.allocate_ui_with_layout(sort_size, Layout::left_to_right(Align::Center), |ui| {
                 let label = |mode| sort_label(mode).into_owned();
                 let choices = Choices { options: SortMode::ALL, label };
-                let closed = Closed { id: "torrent-sort", height: button::TOUCH_H };
+                let closed = Closed { id: "torrent-sort", height: button::TOUCH_H, is_pill: false, is_medium: false };
                 combo::show_sized(ui, theme, closed, &mut state.sort, choices);
             });
 

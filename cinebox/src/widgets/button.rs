@@ -3,8 +3,8 @@
 //! Never call [`egui::Button::fill`]: it freezes the background and kills hover.
 
 use egui::{
-    Atom, Color32, CursorIcon, FontId, Id, IntoAtoms, Response, RichText, Sense, Stroke, Ui, Vec2, WidgetInfo,
-    WidgetType, vec2,
+    Atom, AtomLayoutResponse, Color32, CornerRadius, CursorIcon, FontId, Id, IntoAtoms, Response, RichText, Sense,
+    Stroke, Ui, Vec2, WidgetInfo, WidgetType, vec2,
 };
 use egui_material_icons::MaterialIcon;
 
@@ -27,6 +27,7 @@ pub(crate) const TOUCH_H: f32 = 44.0;
 pub(crate) enum Tone {
     Primary,
     Secondary,
+    Link,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +37,8 @@ pub(crate) struct Opts {
     pub selected: bool,
     pub gap: f32,
     pub pad_y: f32,
+    pub is_pill: bool,
+    pub is_medium: bool,
 }
 
 /// Fills of a button in each interaction state, and its outline.
@@ -50,17 +53,53 @@ struct Palette {
 impl Opts {
     #[must_use]
     pub(crate) fn primary(min_size: Vec2) -> Self {
-        Self { tone: Tone::Primary, min_size, selected: false, gap: 8.0, pad_y: PAD_Y }
+        Self {
+            tone: Tone::Primary,
+            min_size,
+            selected: false,
+            gap: 8.0,
+            pad_y: PAD_Y,
+            is_pill: false,
+            is_medium: false,
+        }
     }
 
     #[must_use]
     pub(crate) fn secondary(min_size: Vec2) -> Self {
-        Self { tone: Tone::Secondary, min_size, selected: false, gap: 6.0, pad_y: PAD_Y }
+        Self {
+            tone: Tone::Secondary,
+            min_size,
+            selected: false,
+            gap: 6.0,
+            pad_y: PAD_Y,
+            is_pill: false,
+            is_medium: false,
+        }
+    }
+
+    /// A borderless control tinted with the accent color, for inline resets.
+    #[must_use]
+    pub(crate) fn link(min_size: Vec2) -> Self {
+        Self { tone: Tone::Link, min_size, selected: false, gap: 6.0, pad_y: PAD_Y, is_pill: false, is_medium: false }
     }
 
     #[must_use]
     pub(crate) fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// A capsule: the corner radius is half the control's height.
+    #[must_use]
+    pub(crate) fn pill(mut self) -> Self {
+        self.is_pill = true;
+        self
+    }
+
+    /// Sets the label in the medium face.
+    #[must_use]
+    pub(crate) fn medium(mut self) -> Self {
+        self.is_medium = true;
         self
     }
 
@@ -151,29 +190,46 @@ pub(crate) fn add_named<'a>(
     opts: Opts,
     name: Option<&str>,
 ) -> Response {
+    add_layout(ui, theme, atoms, opts, name).response
+}
+
+fn add_layout<'a>(
+    ui: &mut Ui,
+    theme: &Theme,
+    atoms: impl IntoAtoms<'a>,
+    opts: Opts,
+    name: Option<&str>,
+) -> AtomLayoutResponse {
     let palette = palette(theme, &opts);
 
     // Styled in place rather than in `ui.scope`: a child Ui cannot move to the parent's
     // next row, so chips in `horizontal_wrapped` would overflow instead of wrapping.
     let style = ui.style().clone();
     paint_visuals(ui, theme, palette, &opts);
-    let response = pointing(
-        ui.add(
-            egui::Button::new(atoms)
-                .stroke(palette.stroke)
-                .gap(opts.gap)
-                .corner_radius(theme.rounding(theme.radius_card))
-                .min_size(opts.min_size)
-                .wrap_mode(egui::TextWrapMode::Extend),
-        ),
-    );
+    let mut layout = egui::Button::new(atoms)
+        .stroke(palette.stroke)
+        .gap(opts.gap)
+        .corner_radius(control_radius(theme, &opts))
+        .min_size(opts.min_size)
+        .wrap_mode(egui::TextWrapMode::Extend)
+        .atom_ui(ui);
     ui.set_style(style);
+    layout.response = pointing(layout.response);
 
     let Some(name) = name else {
-        return response;
+        return layout;
     };
 
-    announce(response, name)
+    layout.response = announce(layout.response, name);
+    layout
+}
+
+fn control_radius(theme: &Theme, opts: &Opts) -> CornerRadius {
+    if opts.is_pill && opts.min_size.y > 0.0 {
+        return theme.rounding(opts.min_size.y / 2.0);
+    }
+
+    theme.rounding(theme.radius_card)
 }
 
 fn announce(response: Response, label: &str) -> Response {
@@ -201,6 +257,66 @@ pub(crate) fn icon_label(ui: &mut Ui, theme: &Theme, icon: MaterialIcon, label: 
     icon_label_response(ui, theme, icon, label, opts).clicked()
 }
 
+fn label_text(theme: &Theme, text: &str, color: Color32, opts: &Opts) -> RichText {
+    if opts.is_medium {
+        return RichText::new(text).font(theme.medium_font(theme.text_body)).color(color);
+    }
+
+    text::plain(text, theme.text_body, color)
+}
+
+/// The icon, label and count of a button with a badge.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Badged<'a> {
+    pub icon: MaterialIcon,
+    pub label: &'a str,
+    pub count: usize,
+}
+
+/// An icon, a label and a count badge on one line; the badge is a filled capsule.
+pub(crate) fn icon_label_badge(ui: &mut Ui, theme: &Theme, badged: &Badged<'_>, opts: Opts) -> bool {
+    let Badged { icon, label, count } = *badged;
+    let fg = foreground(theme, opts.tone);
+    let badge_id = ui.id().with(("button-badge", label));
+    let badge_text = count.to_string();
+    let font = theme.medium_font(theme.text_small);
+    let badge_h = (opts.min_size.y * 0.625).clamp(18.0, 24.0);
+    let badge_fg = theme.btn_primary_fg;
+    let text_w = ui.painter().layout_no_wrap(badge_text.clone(), font.clone(), badge_fg).size().x;
+    let badge_w = (text_w + 10.0).max(badge_h);
+    let atoms = (
+        Atom::grow(),
+        icon.rich_text().size(theme.text_icon).color(fg),
+        label_text(theme, label, fg, &opts),
+        Atom::custom(badge_id, vec2(badge_w, badge_h)),
+        Atom::grow(),
+    );
+    let layout = add_layout(ui, theme, atoms, opts, Some(label));
+
+    if let Some(rect) = layout.rect(badge_id) {
+        let radius = theme.rounding(badge_h / 2.0);
+        ui.painter().rect_filled(rect, radius, theme.accent);
+        let galley = ui.painter().layout_no_wrap(badge_text, font, badge_fg);
+        let pos = rect.center() - galley.size() * 0.5;
+        ui.painter().galley(pos, galley, badge_fg);
+    }
+
+    layout.response.clicked()
+}
+
+/// A label followed by an icon, such as a removable filter chip.
+pub(crate) fn label_icon(ui: &mut Ui, theme: &Theme, label: &str, icon: MaterialIcon, opts: Opts) -> bool {
+    let fg = foreground(theme, opts.tone);
+    let atoms = (
+        Atom::grow(),
+        label_text(theme, label, fg, &opts),
+        icon.rich_text().size(theme.text_icon).color(fg),
+        Atom::grow(),
+    );
+
+    add_named(ui, theme, atoms, opts, Some(label)).clicked()
+}
+
 pub(crate) fn icon_label_response(ui: &mut Ui, theme: &Theme, icon: MaterialIcon, label: &str, opts: Opts) -> Response {
     let glyph = icon.rich_text().size(theme.text_icon).color(foreground(theme, opts.tone));
 
@@ -210,7 +326,7 @@ pub(crate) fn icon_label_response(ui: &mut Ui, theme: &Theme, icon: MaterialIcon
 /// [`icon_label_response`] with an icon styled by the caller, like a larger or tinted one.
 pub(crate) fn glyph_label(ui: &mut Ui, theme: &Theme, glyph: RichText, label: &str, opts: Opts) -> Response {
     let fg = foreground(theme, opts.tone);
-    let atoms = (Atom::grow(), glyph, text::plain(label, theme.text_body, fg), Atom::grow());
+    let atoms = (Atom::grow(), glyph, label_text(theme, label, fg, &opts), Atom::grow());
 
     add_named(ui, theme, atoms, opts, Some(label))
 }
@@ -244,11 +360,18 @@ pub(crate) fn ghost(ui: &mut Ui, theme: &Theme, ghost: &Ghost<'_>) -> Response {
             widgets.active.bg_fill = hover;
             widgets.active.weak_bg_fill = hover;
 
-            let glyph = icon.rich_text().size(icon_size).color(theme.title);
-            let button = egui::Button::new(glyph).stroke(Stroke::NONE).corner_radius(theme.rounding(radius));
-            ui.add_enabled(is_enabled, button.min_size(size))
+            let button = egui::Button::new("").stroke(Stroke::NONE).corner_radius(theme.rounding(radius));
+            // A centered layout keeps the button centered even inside right-to-left rows.
+            let layout = egui::Layout::centered_and_justified(egui::Direction::LeftToRight);
+            ui.allocate_ui_with_layout(size, layout, |ui| ui.add_enabled(is_enabled, button.min_size(size))).inner
         })
         .inner;
+
+    // Center the visible glyph, whose ink box is not centered in the font's line box.
+    let font = FontId::new(icon_size, icon.font_family());
+    let glyph = ui.painter().layout_no_wrap(icon.codepoint.to_owned(), font, theme.title);
+    let pos = response.rect.center() - glyph.mesh_bounds.center().to_vec2();
+    ui.painter().galley(pos, glyph, theme.title);
 
     // A disabled parent turns the button off even when `is_enabled` asks for it.
     let is_response_enabled = response.enabled();
@@ -325,13 +448,14 @@ pub(crate) fn label(ui: &mut Ui, theme: &Theme, text: &str, opts: Opts) -> bool 
 
 pub(crate) fn label_response(ui: &mut Ui, theme: &Theme, text: &str, opts: Opts) -> Response {
     let fg = foreground(theme, opts.tone);
-    add_named(ui, theme, text::plain(text, theme.text_body, fg), opts, Some(text))
+    add_named(ui, theme, label_text(theme, text, fg, &opts), opts, Some(text))
 }
 
 fn foreground(theme: &Theme, tone: Tone) -> Color32 {
     match tone {
         Tone::Primary => theme.btn_primary_fg,
         Tone::Secondary => theme.title,
+        Tone::Link => theme.accent,
     }
 }
 
@@ -339,7 +463,12 @@ fn palette(theme: &Theme, opts: &Opts) -> Palette {
     match opts.tone {
         Tone::Primary => primary_palette(theme, opts.selected),
         Tone::Secondary => secondary_palette(theme, opts.selected),
+        Tone::Link => link_palette(theme),
     }
+}
+
+fn link_palette(theme: &Theme) -> Palette {
+    Palette { idle: Color32::TRANSPARENT, hover: theme.widget_hover, active: theme.widget_active, stroke: Stroke::NONE }
 }
 
 fn primary_palette(theme: &Theme, selected: bool) -> Palette {
@@ -365,7 +494,7 @@ fn paint_visuals(ui: &mut Ui, theme: &Theme, palette: Palette, opts: &Opts) {
         ui.spacing_mut().interact_size.y = opts.min_size.y;
     }
 
-    let radius = theme.rounding(theme.radius_card);
+    let radius = control_radius(theme, opts);
     let widgets = &mut ui.visuals_mut().widgets;
 
     widgets.inactive.weak_bg_fill = idle;

@@ -56,6 +56,8 @@ pub(crate) struct Theme {
     pub widget_hover: Color32,
     pub widget_active: Color32,
     pub selection: Color32,
+    /// Bright blue for controls, badges and inline actions such as reset.
+    pub accent: Color32,
     pub input_bg: Color32,
     pub toggle_off: Color32,
     pub radius_poster: f32,
@@ -143,6 +145,7 @@ impl Theme {
             widget_hover: Color32::from_rgb(40, 40, 50),
             widget_active: Color32::from_rgb(50, 50, 62),
             selection: Color32::from_rgb(70, 90, 140),
+            accent: Color32::from_rgb(88, 150, 246),
             input_bg: Color32::from_rgb(32, 33, 38),
             toggle_off: Color32::from_rgb(58, 59, 66),
             radius_poster: 12.0,

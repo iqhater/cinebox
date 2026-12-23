@@ -3,24 +3,23 @@
 use std::collections::HashMap;
 
 use cinebox_core::{Section, language_key};
-use cinebox_tmdb::{ShelfRow, genres_for};
-use egui::Ui;
-use egui_material_icons::icons::ICON_TUNE;
-use rust_i18n::t;
+use cinebox_tmdb::{DiscoverSort, ShelfRow, genres_for};
+use egui::{Ui, vec2};
 
-use super::discover::DiscoverFilters;
+use super::discover::{self, DiscoverFilters};
 use super::gate;
 use super::shelf::{Shelf, shelf};
 use super::swr::{Cached, Swr};
 use crate::app::nav::NavAction;
 use crate::i18n::errors::UserError;
+use crate::platform;
 use crate::services::Services;
 use crate::services::jobs;
 use crate::theme::Theme;
 use crate::widgets::button::{self, Opts};
 use crate::widgets::heading;
 use crate::widgets::page_state::{ErrorChoice, error_page};
-use crate::widgets::{self, scroll};
+use crate::widgets::{self, chips, scroll};
 
 type SectionCache = Cached<Vec<ShelfRow>, (Vec<ShelfRow>, bool)>;
 
@@ -30,7 +29,14 @@ pub(crate) struct SectionScreen {
 }
 
 impl SectionScreen {
-    pub(crate) fn ui(&mut self, ui: &mut Ui, svc: &mut Services, theme: &Theme, section: Section) -> Option<NavAction> {
+    pub(crate) fn ui(
+        &mut self,
+        ui: &mut Ui,
+        svc: &mut Services,
+        theme: &Theme,
+        section: Section,
+        active_filters: Option<&DiscoverFilters>,
+    ) -> Option<NavAction> {
         if let Some(problem) = gate::tmdb_key_problem(&svc.settings) {
             return gate::tmdb_key(ui, theme, problem);
         }
@@ -73,7 +79,7 @@ impl SectionScreen {
 
         let mut action = None;
         scroll::vertical(ui, ("section-page", section.as_key()), |ui| {
-            action = header(ui, section, theme);
+            action = header(ui, section, theme, active_filters);
 
             for row in rows.unwrap_or_default() {
                 if !row.id.is_remote() && row.items.is_empty() {
@@ -98,9 +104,12 @@ impl super::LiveTmdb for SectionScreen {
     }
 }
 
-fn header(ui: &mut Ui, section: Section, theme: &Theme) -> Option<NavAction> {
+fn header(ui: &mut Ui, section: Section, theme: &Theme, active_filters: Option<&DiscoverFilters>) -> Option<NavAction> {
     let mut action = None;
     let kind = section.primary_kind();
+    let filter_count = active_filters.map_or(0, |filters| filters.filter_count(section));
+    let option_kind = active_filters.map_or(kind, |filters| filters.kind);
+    let mut sort = active_filters.map_or(DiscoverSort::Popular, |filters| filters.sort);
 
     heading::page(ui, theme, crate::i18n::section_title(section).as_ref());
 
@@ -108,22 +117,71 @@ fn header(ui: &mut Ui, section: Section, theme: &Theme) -> Option<NavAction> {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
 
-            let discover = t!("discover.title");
-            let pad_y = button::icon_label_pad_y(ui, theme, ICON_TUNE, button::CHIP_H);
-            let opts = Opts::chip(true).pad_y(pad_y);
-            if button::icon_label(ui, theme, ICON_TUNE, discover.as_ref(), opts) {
-                action = Some(NavAction::OpenDiscover { section, filters: DiscoverFilters::new(kind) });
-            }
-
             for genre in genres_for(kind) {
                 let name = crate::i18n::genre_name(*genre);
-                if button::label(ui, theme, name.as_ref(), Opts::chip(false)) {
-                    let filters = DiscoverFilters::with_genre(kind, *genre);
-                    action = Some(NavAction::OpenDiscover { section, filters });
+                let active = active_filters.is_some_and(|filters| filters.genres.contains(genre));
+                if button::label(ui, theme, name.as_ref(), Opts::chip(active).pill().medium()) {
+                    let mut filters = DiscoverFilters::with_genre(kind, *genre);
+                    filters.sort = sort;
+                    action = Some(NavAction::OpenDiscover { section, filters, open_filters: false });
                 }
             }
         });
     });
+
+    ui.add_space(8.0);
+    widgets::horizontal_rule(ui, theme);
+    ui.add_space(8.0);
+
+    let is_compact = platform::compact(ui.ctx()).is_some();
+    let height = if is_compact { button::TOUCH_H } else { button::CHIP_H };
+    let filters_min_w = if is_compact { button::CHIP_MIN_W } else { discover::FILTERS_BTN_W };
+
+    let active_line = |ui: &mut Ui, action: &mut Option<NavAction>| {
+        let Some(active) = active_filters else { return };
+        if filter_count == 0 {
+            return;
+        }
+
+        let mut draft = active.clone();
+        discover::active_filter_line(ui, section, &mut draft, theme);
+        if draft != *active {
+            *action = Some(NavAction::SetDiscoverFilters { section, filters: draft });
+        }
+    };
+
+    let mut controls = |ui: &mut Ui, action: &mut Option<NavAction>| {
+        if discover::sort_combo(ui, theme, &mut sort, option_kind, height) {
+            let mut filters = active_filters.cloned().unwrap_or_else(|| DiscoverFilters::new(option_kind));
+            filters.sort = sort;
+            *action = Some(NavAction::OpenDiscover { section, filters, open_filters: false });
+        }
+
+        if discover::filters_button(ui, theme, false, filter_count, vec2(filters_min_w, height)) {
+            let filters = active_filters.cloned().unwrap_or_else(|| DiscoverFilters::new(option_kind));
+            *action = Some(NavAction::OpenDiscover { section, filters, open_filters: true });
+        }
+    };
+
+    if is_compact {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            controls(ui, &mut action);
+        });
+        if filter_count > 0 {
+            ui.add_space(6.0);
+            chips::row(ui, |ui| active_line(ui, &mut action));
+        }
+    } else {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if filter_count > 0 {
+                active_line(ui, &mut action);
+                ui.add_space(10.0);
+            }
+            controls(ui, &mut action);
+        });
+    }
 
     action
 }

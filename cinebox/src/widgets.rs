@@ -44,6 +44,12 @@ fn fill_remaining(ui: &mut Ui) -> Option<egui::Rect> {
     Some(rect)
 }
 
+/// A full-width hairline separating groups of controls.
+pub(crate) fn horizontal_rule(ui: &mut Ui, theme: &Theme) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, theme.edge().color);
+}
+
 /// Full-page loading spinner, centered, no caption.
 pub(crate) fn page_spinner(ui: &mut Ui, theme: &Theme) {
     let Some(rect) = fill_remaining(ui) else {

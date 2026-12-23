@@ -1,7 +1,8 @@
 //! `ComboBox` chrome shared by settings and torrent filters.
 
 use egui::style::StyleModifier;
-use egui::{Color32, ComboBox, CursorIcon, Margin, RichText, TextStyle, Ui, vec2};
+use egui::{Color32, ComboBox, CursorIcon, FontId, Margin, RichText, TextStyle, Ui, vec2};
+use egui_material_icons::icons::ICON_CHECK;
 
 use super::button::{self, PAD_X, PAD_Y};
 
@@ -25,19 +26,21 @@ pub(crate) struct Choices<'a, T, L> {
 pub(crate) struct Closed<'a> {
     pub id: &'a str,
     pub height: f32,
+    pub is_pill: bool,
+    pub is_medium: bool,
 }
 
 pub(crate) fn apply_visuals(ui: &mut Ui, theme: &Theme) {
-    apply_sized_visuals(ui, theme, HEIGHT);
+    apply_sized_visuals(ui, theme, HEIGHT, false);
 }
 
 /// [`apply_visuals`] for a closed box `height` tall.
-fn apply_sized_visuals(ui: &mut Ui, theme: &Theme, height: f32) {
+fn apply_sized_visuals(ui: &mut Ui, theme: &Theme, height: f32, is_pill: bool) {
     ui.spacing_mut().interact_size.y = height;
     ui.spacing_mut().button_padding = vec2(PAD_X, pad_y(ui, height));
     ui.style_mut().interaction.selectable_labels = false;
 
-    let radius = theme.rounding(theme.radius_card);
+    let radius = if is_pill { theme.rounding(height / 2.0) } else { theme.rounding(theme.radius_card) };
     let stroke = theme.edge();
     let widgets = &mut ui.visuals_mut().widgets;
 
@@ -77,6 +80,13 @@ fn pad_y(ui: &Ui, height: f32) -> f32 {
 #[must_use]
 pub(crate) fn fit_width(ui: &Ui, labels: impl IntoIterator<Item = String>) -> f32 {
     let font = TextStyle::Button.resolve(ui.style());
+
+    fit_width_in(ui, font, labels)
+}
+
+/// [`fit_width`] for a closed box drawn in `font`.
+#[must_use]
+pub(crate) fn fit_width_in(ui: &Ui, font: FontId, labels: impl IntoIterator<Item = String>) -> f32 {
     let mut widest = 0.0_f32;
     for label in labels {
         let galley = ui.painter().layout_no_wrap(label, font.clone(), Color32::WHITE);
@@ -151,7 +161,7 @@ pub(crate) fn show_with<T: Copy + PartialEq>(
     value: &mut T,
     choices: Choices<'_, T, impl Fn(T) -> String>,
 ) -> bool {
-    show_sized(ui, theme, Closed { id, height: HEIGHT }, value, choices)
+    show_sized(ui, theme, Closed { id, height: HEIGHT, is_pill: false, is_medium: false }, value, choices)
 }
 
 /// [`show_with`] for a closed box of another height, as beside tap-sized buttons.
@@ -162,21 +172,77 @@ pub(crate) fn show_sized<T: Copy + PartialEq>(
     value: &mut T,
     choices: Choices<'_, T, impl Fn(T) -> String>,
 ) -> bool {
-    let Closed { id, height } = closed;
+    let Closed { id, height, is_pill, is_medium } = closed;
+    let look = Look { id, height, is_pill, is_medium, checks_selected: false };
+
+    show_sized_impl(ui, theme, look, value, choices)
+}
+
+/// [`show_sized`] that marks the picked option with a check on its left.
+pub(crate) fn show_sized_checked<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    theme: &Theme,
+    closed: Closed<'_>,
+    value: &mut T,
+    choices: Choices<'_, T, impl Fn(T) -> String>,
+) -> bool {
+    let Closed { id, height, is_pill, is_medium } = closed;
+    let look = Look { id, height, is_pill, is_medium, checks_selected: true };
+
+    show_sized_impl(ui, theme, look, value, choices)
+}
+
+#[derive(Clone, Copy)]
+struct Look<'a> {
+    id: &'a str,
+    height: f32,
+    is_pill: bool,
+    is_medium: bool,
+    checks_selected: bool,
+}
+
+fn show_sized_impl<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    theme: &Theme,
+    look: Look<'_>,
+    value: &mut T,
+    choices: Choices<'_, T, impl Fn(T) -> String>,
+) -> bool {
+    let Look { id, height, is_pill, is_medium, checks_selected } = look;
     let Choices { options, label } = choices;
     let mut changed = false;
     let width = ui.available_width();
     let selected = RichText::new(label(*value)).color(theme.label);
 
     ui.scope(|ui| {
-        apply_sized_visuals(ui, theme, height);
+        if is_medium {
+            ui.style_mut().text_styles.insert(TextStyle::Button, theme.medium_font(theme.text_body));
+        }
+        apply_sized_visuals(ui, theme, height, is_pill);
         let unstyled = ComboBox::from_id_salt(id).width(width).selected_text(selected);
         let combo = fit_popup(ui, theme, unstyled).show_ui(ui, |ui| {
             focus::trap(ui);
+            if is_medium {
+                ui.style_mut().text_styles.insert(TextStyle::Button, theme.medium_font(theme.text_body));
+            }
+            if checks_selected {
+                ui.visuals_mut().selection.bg_fill = theme.accent;
+            }
             let opening = focus::focused_layer(ui.ctx()) != Some(ui.layer_id());
             for opt in options {
                 let current = *value == *opt;
-                let clicked = ui.selectable_value(value, *opt, label(*opt));
+                let clicked = if checks_selected {
+                    let (check_color, text_color) = if current {
+                        (theme.btn_primary_fg, theme.btn_primary_fg)
+                    } else {
+                        (Color32::TRANSPARENT, theme.label)
+                    };
+                    let check = ICON_CHECK.rich_text().size(theme.text_icon).color(check_color);
+                    let text = RichText::new(label(*opt)).color(text_color);
+                    ui.selectable_value(value, *opt, (check, text))
+                } else {
+                    ui.selectable_value(value, *opt, label(*opt))
+                };
                 focus::track(&clicked);
                 if opening && current {
                     focus::enter_popup(&clicked);

@@ -43,10 +43,14 @@ impl App {
                 self.nav.push(Screen::Category { id });
                 self.category.seed(id, items);
             }
-            NavAction::OpenDiscover { section, filters } => {
+            NavAction::OpenDiscover { section, filters, open_filters } => {
                 self.nav.push(Screen::Discover { section });
                 self.discover.seed(section, filters);
+                if open_filters {
+                    self.discover.open_filters(now);
+                }
             }
+            NavAction::SetDiscoverFilters { section, filters } => self.discover.seed(section, filters),
             NavAction::OpenLibrary { list } => {
                 self.nav.push(Screen::Library);
                 self.library.seed(list);

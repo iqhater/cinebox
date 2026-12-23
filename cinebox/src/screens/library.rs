@@ -49,7 +49,9 @@ impl LibraryScreen {
                 self.list = list;
             }
 
-            ui.add_space(6.0);
+            ui.add_space(8.0);
+            widgets::horizontal_rule(ui, theme);
+            ui.add_space(8.0);
 
             match section_tabs(ui, theme, self.section) {
                 Some(SectionPick::All) => self.section = None,
@@ -86,7 +88,7 @@ fn list_tabs(
             let count = svc.library.count(list, section);
             let label = format!("{} {count}", crate::i18n::library_list_label(list));
             let pad_y = button::icon_label_pad_y(ui, theme, icon, button::CHIP_H);
-            let opts = Opts::chip(list == current).pad_y(pad_y);
+            let opts = Opts::chip(list == current).pill().pad_y(pad_y);
 
             if button::icon_label(ui, theme, icon, &label, opts) {
                 picked = Some(list);
@@ -100,13 +102,14 @@ fn list_tabs(
 fn section_tabs(ui: &mut Ui, theme: &Theme, current: Option<Section>) -> Option<SectionPick> {
     let mut picked = None;
     chips::row(ui, |ui| {
-        if chips::chip(ui, theme, t!("library.all").as_ref(), current.is_none()) {
+        let all = t!("library.all");
+        if button::label(ui, theme, all.as_ref(), Opts::chip(current.is_none()).pill()) {
             picked = Some(SectionPick::All);
         }
 
         for section in Section::ALL {
             let label = crate::i18n::section_title(section);
-            if chips::chip(ui, theme, label.as_ref(), current == Some(section)) {
+            if button::label(ui, theme, label.as_ref(), Opts::chip(current == Some(section)).pill()) {
                 picked = Some(SectionPick::One(section));
             }
         }

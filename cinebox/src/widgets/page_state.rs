@@ -218,6 +218,7 @@ fn action_opts<T>(ui: &Ui, theme: &Theme, action: &PageAction<T>, size: Vec2) ->
     let opts = match action.tone {
         Tone::Primary => Opts::primary(size),
         Tone::Secondary => Opts::secondary(size),
+        Tone::Link => Opts::link(size),
     };
 
     opts.pad_y(pad_y)
