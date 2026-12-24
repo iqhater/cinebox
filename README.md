@@ -202,6 +202,22 @@ Without `debug` it builds the release APK. It is signed when all four variables 
 | `ANDROID_KEY_ALIAS` | Key alias |
 | `ANDROID_KEY_PASSWORD` | Key password |
 
+GitHub signs the APK of a tag release, so set in **Settings → Secrets and variables → Actions**:
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Secret | Base64 of the keystore file, one line |
+| `ANDROID_KEYSTORE_PASSWORD` | Secret | Keystore password |
+| `ANDROID_KEY_PASSWORD` | Secret | Key password |
+| `ANDROID_KEY_ALIAS` | Variable | Key alias |
+
+```bash
+keytool -genkeypair -keystore release.jks -alias <alias> -keyalg RSA -keysize 4096 -validity 10000
+base64 release.jks | tr -d '\n'
+```
+
+The alias is a variable, not a secret: GitHub drops job outputs that contain a secret value, and the alias is part of the APK file name. A tag release fails without signing configured, and a manual run without a tag still builds an unsigned APK. Create the keystore once and keep it: updates must be signed with the same key (for a PKCS12 keystore, use the same password for the key and the store).
+
 ## Architecture
 
 The repo is split into crates. The window and screens live in `cinebox`, the rest are libraries.

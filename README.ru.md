@@ -207,6 +207,22 @@ cargo install cargo-ndk --locked
 | `ANDROID_KEY_ALIAS` | Алиас ключа |
 | `ANDROID_KEY_PASSWORD` | Пароль ключа |
 
+APK релиза по тегу подписывает GitHub Actions, поэтому в **Settings → Secrets and variables → Actions** задаются:
+
+| Имя | Тип | Значение |
+| --- | --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Secret | Base64 файла keystore в одну строку |
+| `ANDROID_KEYSTORE_PASSWORD` | Secret | Пароль keystore |
+| `ANDROID_KEY_PASSWORD` | Secret | Пароль ключа |
+| `ANDROID_KEY_ALIAS` | Variable | Алиас ключа |
+
+```bash
+keytool -genkeypair -keystore release.jks -alias <алиас> -keyalg RSA -keysize 4096 -validity 10000
+base64 release.jks | tr -d '\n'
+```
+
+Алиас — переменная (variable), а не секрет: GitHub вырезает из выходных значений job'ов всё, что совпадает с секретом, а алиас встречается в имени файла APK. Сборка по тегу без этих настроек падает; ручной запуск без тега по-прежнему собирает неподписанный APK. Keystore создаётся один раз и хранится дальше: обновления должны быть подписаны тем же ключом (в PKCS12 пароль ключа и keystore должен совпадать).
+
 
 
 ## Архитектура

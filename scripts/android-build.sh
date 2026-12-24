@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the Android TV APK: the Rust app through cargo-ndk, then Gradle packaging.
 #
-#   ./scripts/android-build.sh            # release APK (signed when ANDROID_KEYSTORE_PATH is set)
+#   ./scripts/android-build.sh            # release APK (signed when all four ANDROID_* variables are set)
 #   ./scripts/android-build.sh debug      # debug-signed APK for adb install
 #
 # Needs: Android SDK (ANDROID_HOME) with an NDK, JDK 17+, the Rust targets
@@ -30,6 +30,19 @@ fi
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
+
+if [ "$variant" = release ]; then
+  if [ -z "${ANDROID_KEYSTORE_PATH:-}" ]; then
+    echo "WARNING: ANDROID_KEYSTORE_PATH is not set, the release APK will be unsigned" >&2
+  else
+    for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+      if [ -z "${!name:-}" ]; then
+        echo "$name is not set: release signing needs all four ANDROID_* variables" >&2
+        exit 1
+      fi
+    done
+  fi
+fi
 
 # Debug builds also target the x86_64 emulator; releases ship ARM only.
 targets=(-t arm64-v8a -t armeabi-v7a)

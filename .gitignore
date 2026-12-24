@@ -19,3 +19,6 @@ crates/cinebox-player/mpv-src/
 /scripts/android-icons/target/
 # Environmet secrets
 .env
+*.jks
+*.keystore
+*.p12

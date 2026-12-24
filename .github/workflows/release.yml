@@ -640,20 +640,40 @@ jobs:
         with:
           rust-version: ${{ steps.meta.outputs.msrv }}
 
-      # Without the secrets (a fork) the APK comes out unsigned, so a fork
-      # release still builds.
+      # A tag is what users install, so it must be signed. A manual run without
+      # the keys (for example, on a fork) still builds an unsigned APK.
       - name: Write signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+
           if [[ -z "$KEYSTORE_BASE64" ]]; then
+            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+              echo "::error::Release signing is not configured: add the ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_PASSWORD secrets and the ANDROID_KEY_ALIAS variable" >&2
+              exit 1
+            fi
             echo "No keystore: building an unsigned APK"
             exit 0
           fi
 
+          if [[ -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Android signing needs the ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_PASSWORD secrets and the ANDROID_KEY_ALIAS variable" >&2
+            exit 1
+          fi
+
           keystore="$RUNNER_TEMP/release.jks"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$keystore"
+          if [[ ! -s "$keystore" ]]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 did not decode to a keystore" >&2
+            exit 1
+          fi
+
+          # Fail before the long Rust build when the password or alias is wrong.
+          "$JAVA_HOME/bin/keytool" -list -keystore "$keystore" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" > /dev/null
           echo "ANDROID_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
 
       - name: Build
@@ -694,6 +714,9 @@ jobs:
           if [[ -n "${ANDROID_KEYSTORE_PATH:-}" ]]; then
             apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n1)apksigner"
             "$apksigner" verify --print-certs "dist/$APK"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::error::Refusing to publish an unsigned release APK" >&2
+            exit 1
           fi
 
           (cd dist && sha256sum "$APK" > "$APK.sha256" && cat "$APK.sha256")
@@ -1011,6 +1034,8 @@ jobs:
           test -s "${APK}"
           sha256sum --check --strict "${APK}.sha256"
           unzip -t "${APK}" > /dev/null
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n1)apksigner"
+          "$apksigner" verify --print-certs "${APK}"
           test -s "${PROXY}-windows-x64.zip"
           sha256sum --check --strict "${PROXY}-windows-x64.zip.sha256"
           unzip -Z1 "${PROXY}-windows-x64.zip" | grep -E 'cinebox-tmdb-proxy\.exe$'
