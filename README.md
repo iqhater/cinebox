@@ -13,7 +13,7 @@
 
 Cinebox is a native app for Windows, Linux, Android TV & phones. Movie and series catalog, torrent search, and playback in one window: no browser, no extra player.
 
-The stack is the same one people already use in **LAMPA MX**: TMDB, Jackett or Prowlarr, TorrServer. LAMPA is a website. It runs in a browser or a WebView, the built-in player handles few codecs and often stutters, so the stream almost always ends up in VLC or MPC-HC. The browser also eats RAM on its own.
+The stack is the same one people already use in **LAMPA MX**: TMDB, Jackett or Prowlarr, TorrServer. Cinebox also works with Seedpipe as the streaming server, picked in Settings > Torrent server. LAMPA is a website. It runs in a browser or a WebView, the built-in player handles few codecs and often stutters, so the stream almost always ends up in VLC or MPC-HC. The browser also eats RAM on its own.
 
 TMDB is a separate story. In regions where `api.themoviedb.org` is DNS-blocked (including Russia), LAMPA goes through someone else's TMDB proxy. Cinebox talks to TMDB itself. If regular DNS cannot resolve the host, built-in DNS-over-HTTPS kicks in: you can set your own server, otherwise Quad9 / DNS.SB / AliDNS. No extra plugin and no third-party proxy.
 
@@ -31,17 +31,20 @@ If TMDB is blocked by IP too, Cinebox can go through a caching proxy: your own o
 - Title pages with cast, collections, recommendations, and similar titles
 - Actor and director pages
 - Resume from the last position per movie or episode
-- Continue on another device through your TorrServer, LAMPA included
+- Continue on another device through TorrServer (cards in LAMPA's format, so LAMPA sees them) or Seedpipe
 
 **Playback**
 
 - Built-in libmpv: MKV, HEVC, and HDR play without an external player
-- Hardware video decoding on the GPU
+- Hardware video decoding on the GPU; the decoder can be set by hand
 - On Android, ExoPlayer: 4K, HDR10, and Dolby Vision on the hardware decoder
 - Torrent search via Jackett or Prowlarr with quality, HDR, voice, and language filters
-- Streaming through TorrServer with preload and auto-play of the next file
+- Streaming through TorrServer or Seedpipe with preload and auto-play of the next file
+- With Seedpipe, saved torrents keep their playback position on the server; temporary torrents keep progress only on this device
 - Audio and subtitle tracks, subtitle delay, speed, scale, loudness normalization
 - Track, speed, and scale choices remembered per torrent
+- Picture in picture on computers and phones
+- Sleep timer: pause after a set time or at the end of the video
 - Fullscreen with auto-hiding controls and cursor, 10-second seek
 - YouTube trailers in the same player
 - Skip intro, recap, credits, and preview from TheIntroDB or the file's chapters, with optional auto-skip
@@ -49,9 +52,11 @@ If TMDB is blocked by IP too, Cinebox can go through a caching proxy: your own o
 **App**
 
 - English, Russian, and Ukrainian UI; TMDB content follows the UI language
-- System proxy for TMDB and the parser; TorrServer always connects directly
+- System proxy for TMDB and the parser; TorrServer and Seedpipe always connect directly
 - Built-in DNS-over-HTTPS to get around DNS blocks
-- Connection checks for TMDB, the parser, and TorrServer, plus a speed test
+- Connection checks for TMDB, the parser, and the torrent server, plus a speed test for TorrServer
+- On a computer, the mouse's Back and Forward buttons move through the screen history
+- On a computer, the window reopens where and at the size it was left, maximized if it was
 
 **Android TV**
 
@@ -71,7 +76,7 @@ If TMDB is blocked by IP too, Cinebox can go through a caching proxy: your own o
 flowchart LR
   UI[Cinebox] --> TMDB[TMDB]
   UI --> Parser[Jackett / Prowlarr]
-  Parser --> TS[TorrServer]
+  Parser --> TS[TorrServer / Seedpipe]
   TS --> Player[libmpv / ExoPlayer]
   UI --> YT[YouTube trailers]
   YT --> Player
@@ -81,11 +86,11 @@ flowchart LR
 
 1. **Catalog.** Cinebox calls TMDB with your key: home, sections, discover, search, title pages, seasons, images. Responses and posters go into SQLite so a bad network does not force a full reload.
 2. **Releases.** The Watch button sends the title to Jackett or Prowlarr. Quality, HDR, voice, and episodes are parsed out of release names, then the list is filtered on that. The refresh button next to Filters reloads the list, and it reloads itself after 15 minutes.
-3. **Stream.** The magnet goes to TorrServer. You can wait for preload, then the stream opens in the player. No browser in this path.
-4. **Watch history.** Progress is written to local SQLite as you watch, keyed by title or episode, not by torrent. With "Remember position on the server" on, the same time goes to TorrServer, and on open the local position wins. With "Continue on other devices" on, torrents on the server join Recently watched, matched to TMDB by the card in the torrent or by name, and a position another device moved wins. Cards are written in the format LAMPA reads, so each app sees the other's torrents.
+3. **Stream.** The magnet goes to TorrServer or Seedpipe. You can wait for preload, then the stream opens in the player. No browser in this path.
+4. **Watch history.** Progress is written to local SQLite as you watch, keyed by title or episode, not by torrent. With position tracking on the server on, the same time goes to TorrServer or Seedpipe, and on open the local position wins. With "Continue on other devices" on, torrents on the server join Recently watched, matched to TMDB by the card in the torrent or by name (Seedpipe has no card, so titles match by name), and a position another device moved wins. TorrServer cards are written in the format LAMPA reads, so each app sees the other's torrents. For Seedpipe, Save torrents on the server also keeps the playback position: temporary torrents keep progress only on this device.
 5. **Player settings.** Open the same torrent again and the last audio track, subtitles, speed, and video scale come back. Subtitle size and delay last for the current playback only. Volume is app-wide.
 6. **Trailers.** TMDB gives a video id. Cinebox asks YouTube InnerTube for the media URLs and feeds them into the same player.
-7. **Network.** TMDB and the parser can use the system proxy. If that path fails and DNS bypass is on, the host is resolved over DoH and the request goes out direct. TorrServer is never proxied.
+7. **Network.** TMDB and the parser can use the system proxy. If that path fails and DNS bypass is on, the host is resolved over DoH and the request goes out direct. TorrServer and Seedpipe are never proxied.
 
 ## Install
 
@@ -100,20 +105,23 @@ Get a build from **[GitHub Releases](https://github.com/dexsper/cinebox/releases
   Outside Flatpak, settings go to `~/.config/cinebox` and the database to `~/.local/share/cinebox`.
 - **Android TV and phones** (Android 8.0+, ARM): install `cinebox-*-android.apk`. One APK for both; the layout follows the device.
 
-Cinebox does not ship TMDB, a parser, or TorrServer. You run those yourself:
+Cinebox does not ship TMDB, a parser, or a torrent server. You run those yourself:
 
 | What | Settings | Typical URL |
 | --- | --- | --- |
 | [TMDB](https://www.themoviedb.org/settings/api) API key | TMDB | - |
 | [Jackett](https://github.com/Jackett/Jackett) or [Prowlarr](https://github.com/Prowlarr/Prowlarr) | Parser | `http://127.0.0.1:9117` |
-| [TorrServer](https://github.com/YouROK/TorrServer) | TorrServer | `http://127.0.0.1:8090` |
+| [TorrServer](https://github.com/YouROK/TorrServer) | Torrent server | `http://127.0.0.1:8090` |
+| [Seedpipe](https://github.com/lieranderl/seedpipe) | Torrent server | `http://127.0.0.1:7373` |
 
 On Android, `127.0.0.1` works only for what runs on the TV or phone itself; for a server on another machine, use its LAN address.
+
+Seedpipe can require a `SEEDPIPE_TOKEN`; leave it empty for a local server without a token. With Seedpipe, Save torrents on the server also keeps the playback position.
 
 > [!IMPORTANT]
 > TMDB wants the short API key (32 hex characters). A JWT access token will not work here.
 
-On first launch, open Settings (gear) and fill in the key and URLs. Same screen can check the TMDB key, the parser, and ping TorrServer. If the catalog is empty because TMDB is blocked, leave DNS bypass on: it is on by default.
+On first launch, open Settings (gear) and fill in the key and URLs. Same screen can check the TMDB key, the parser, and ping the torrent server. The first-run wizard can also set up Seedpipe as the streaming server. If the catalog is empty because TMDB is blocked, leave DNS bypass on: it is on by default.
 
 ### Build from source
 
@@ -205,6 +213,7 @@ The repo is split into crates. The window and screens live in `cinebox`, the res
 | `cinebox-net` | HTTP: proxy, DoH, retries |
 | `cinebox-indexer` | Jackett and Prowlarr, release-name parse, voices, filters |
 | `cinebox-torrserver` | TorrServer client, file/episode parse |
+| `cinebox-seedpipe` | Seedpipe client: torrents, files, stream URLs, preload, resume |
 | `cinebox-player` | libmpv over OpenGL; ExoPlayer on Android |
 | `cinebox-youtube` | YouTube InnerTube media URLs for the player |
 | `cinebox-skip` | Skip-segment data (TheIntroDB; extensible for other sources) |
