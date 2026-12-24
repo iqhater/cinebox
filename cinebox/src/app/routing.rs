@@ -232,6 +232,7 @@ mod tests {
 
     #[test]
     fn forward_returns_to_the_screen_left_by_back() -> Result<(), cinebox_core::StoreError> {
+        let _guard = crate::i18n::lock_locale();
         let db = Arc::new(db_block_on(Store::memory())?);
         let ctx = Context::default();
         let host = Host {
