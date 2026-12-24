@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-24
+
+### Fixed
+
+- Android release APKs from GitHub Releases are signed again and install on phones. A tag build now fails instead of publishing an unsigned APK, and the signature is checked before upload.
+
 ## [0.14.1] - 2026-12-24
 
 ### Changed
@@ -308,7 +314,8 @@ First public release
 - Settings checks for the TMDB key, the parser, and TorrServer, plus a speed test and cache clear.
 - Portable data: `settings.json` and `cinebox.sqlite` sit next to the executable.
 
-[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.14.1...HEAD
+[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.14.2...HEAD
+[0.14.2]: https://github.com/iqhater/cinebox/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/iqhater/cinebox/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/iqhater/cinebox/compare/v0.12.1...v0.14.0
 [0.12.1]: https://github.com/dexsper/cinebox/compare/v0.12.0...v0.12.1

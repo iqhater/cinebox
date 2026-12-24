@@ -99,6 +99,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.14.2" date="2026-12-24">
+      <url type="details">https://github.com/iqhater/cinebox/releases/tag/v0.14.2</url>
+      <description>
+        <p>Android APKs in GitHub Releases are signed and install on phones again.</p>
+      </description>
+    </release>
     <release version="0.14.1" date="2026-12-24">
       <url type="details">https://github.com/iqhater/cinebox/releases/tag/v0.14.1</url>
       <description>
