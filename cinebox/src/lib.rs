@@ -12,6 +12,7 @@ mod screens;
 mod services;
 mod theme;
 mod widgets;
+mod window_state;
 
 #[cfg(test)]
 mod ui_tests;
@@ -40,8 +41,12 @@ pub(crate) const MIN_WINDOW_SIZE: egui::Vec2 = egui::vec2(800.0, 600.0);
 /// Returns an [`eframe::Error`] if the window or renderer fails to start.
 #[cfg(not(target_os = "android"))]
 pub fn run() -> eframe::Result {
+    let mut options = native_options();
+    if let Some(state) = window_state::saved() {
+        options.viewport = state.restore(options.viewport);
+    }
     let creator = app_creator(platform::Host::desktop());
-    eframe::run_native(&app_name(), native_options(), creator)
+    eframe::run_native(&app_name(), options, creator)
 }
 
 /// Window setup shared by every platform; Android adds its `android_app`.

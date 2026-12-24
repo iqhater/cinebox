@@ -19,6 +19,7 @@ use crate::services::jobs;
 use crate::theme::Theme;
 use crate::widgets::search::SearchBar;
 use crate::widgets::{chrome, focus};
+use crate::window_state::DesktopWindow;
 
 use nav::{Nav, Screen};
 use tmdb::TmdbView;
@@ -49,11 +50,14 @@ pub(crate) struct App {
     is_forward_pressed: bool,
     /// Home was on screen last frame: a TorrServer sync starts on entering it.
     was_home: bool,
+    /// Desktop window bounds saved on exit.
+    window: Option<DesktopWindow>,
 }
 
 impl App {
     pub(crate) fn new(cc: &eframe::CreationContext<'_>, host: Host) -> Self {
         let platform_player = host.player.clone();
+        let profile = host.profile;
         let theme = prepare(&cc.egui_ctx, host);
 
         let player = platform_player.or_else(|| boot::attach_mpv(cc));
@@ -62,7 +66,12 @@ impl App {
             player.on_change(Box::new(move || ctx.request_repaint()));
         }
 
-        Self::with_services(&cc.egui_ctx, theme, Services::boot(player))
+        let mut app = Self::with_services(&cc.egui_ctx, theme, Services::boot(player));
+        if profile.is_desktop_window() {
+            app.window = Some(DesktopWindow::boot(cc));
+        }
+
+        app
     }
 
     /// The app on `host` with services made elsewhere: no settings file, database or player of its own.
@@ -129,6 +138,7 @@ impl App {
             device_events: Vec::new(),
             is_forward_pressed: false,
             was_home: false,
+            window: None,
         }
     }
 
@@ -144,6 +154,21 @@ impl App {
         if is_entering {
             self.services.start_torrserver_sync(ctx.input(|i| i.time));
         }
+    }
+
+    /// Records the desktop window's windowed bounds; the player's fullscreen
+    /// and floating stages leave them as they were.
+    fn track_window(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        let profile = platform::profile(ctx);
+        if !profile.is_desktop_window() {
+            return;
+        }
+
+        let moved_by_player = self.player.fills_screen(profile);
+        let Some(window) = &mut self.window else {
+            return;
+        };
+        window.tick(ctx, frame, moved_by_player);
     }
 }
 
@@ -175,7 +200,7 @@ impl eframe::App for App {
         focus::begin_frame(ctx, raw_input);
     }
 
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         platform::begin_frame(ctx);
         platform::set_overscan(ctx, self.services.settings.general.overscan);
         if !platform::profile(ctx).is_desktop_window() {
@@ -197,6 +222,15 @@ impl eframe::App for App {
         if self.nav.current().is_player() {
             self.player.tick(&mut self.services, ctx);
             ctx.request_repaint_after(Duration::from_millis(250));
+        }
+
+        self.track_window(ctx, frame);
+    }
+
+    /// Writes the last windowed bounds for the next run.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(window) = &mut self.window {
+            window.save();
         }
     }
 

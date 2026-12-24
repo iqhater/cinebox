@@ -726,6 +726,8 @@ dependencies = [
  "reqwest",
  "resvg",
  "rust-i18n",
+ "serde",
+ "serde_json",
  "sys-locale",
  "thiserror 2.0.21",
  "tokio",

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The first-run wizard can set up Seedpipe as the streaming server.
 - On a computer, the mouse's Back and Forward buttons move through the screen history.
 - Torrent filter dropdowns mark the selected options with a check, and the picked values appear as removable chips under each dropdown in the right-hand filter panel.
+- On the desktop, the window reopens where and at the size it was left, maximized if it was.
 
 ### Changed
 
