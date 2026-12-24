@@ -99,6 +99,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.14.1" date="2026-12-24">
+      <url type="details">https://github.com/iqhater/cinebox/releases/tag/v0.14.1</url>
+      <description>
+        <p>A phone navigation bar with four icon-only buttons, including Settings moved from the title bar.</p>
+      </description>
+    </release>
     <release version="0.14.0" date="2026-12-24">
       <url type="details">https://github.com/iqhater/cinebox/releases/tag/v0.14.0</url>
       <description>

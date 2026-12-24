@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-24
+
+### Changed
+
+- On Android phones, the bottom navigation now holds four icon-only buttons in a row: Sections, Home, My lists and Settings. Settings moved from the title bar into the navigation, the search field uses the full width of the title bar, and the icons are larger and centered in their slots.
+- On a phone in landscape, the side navigation shows the same icon-only items with even spacing.
+
 ## [0.14.0] - 2026-12-24
 
 ### Added
@@ -301,7 +308,8 @@ First public release
 - Settings checks for the TMDB key, the parser, and TorrServer, plus a speed test and cache clear.
 - Portable data: `settings.json` and `cinebox.sqlite` sit next to the executable.
 
-[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/iqhater/cinebox/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/iqhater/cinebox/compare/v0.12.1...v0.14.0
 [0.12.1]: https://github.com/dexsper/cinebox/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/dexsper/cinebox/compare/v0.11.0...v0.12.0
