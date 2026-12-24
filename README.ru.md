@@ -2,7 +2,7 @@
 
 [Что и зачем](#что-это-и-зачем) | [Возможности](#возможности) | [Как это работает](#как-это-работает) | [Установка](#установка) | [Архитектура](#архитектура) | [Как помочь](#как-помочь) | [Отказ от ответственности](#отказ-от-ответственности)
 
-![GitHub release](https://img.shields.io/github/v/release/dexsper/cinebox?style=flat-square) ![Windows x64](https://img.shields.io/badge/Windows-x64-0078d4?style=flat-square&logo=windows&logoColor=white) ![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-fcc624?style=flat-square&logo=linux&logoColor=black) ![Android TV & phones 8.0+](https://img.shields.io/badge/Android_TV_%26_phones-8.0+-3ddc84?style=flat-square&logo=android&logoColor=white) ![Rust 1.95+](https://img.shields.io/badge/Rust-1.95+-dea584?style=flat-square&logo=rust) ![GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square)
+![GitHub release](https://img.shields.io/github/v/release/iqhater/cinebox?style=flat-square) ![Windows x64](https://img.shields.io/badge/Windows-x64-0078d4?style=flat-square&logo=windows&logoColor=white) ![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-fcc624?style=flat-square&logo=linux&logoColor=black) ![Android TV & phones 8.0+](https://img.shields.io/badge/Android_TV_%26_phones-8.0+-3ddc84?style=flat-square&logo=android&logoColor=white) ![Rust 1.95+](https://img.shields.io/badge/Rust-1.95+-dea584?style=flat-square&logo=rust) ![GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square)
 
 <p align="center">
   <img src="docs/cinebox_main_filters_ru.png" alt="Cinebox на компьютере" width="78%">
@@ -98,7 +98,7 @@ flowchart LR
 
 ## Установка
 
-Сборки лежат в **[GitHub Releases](https://github.com/dexsper/cinebox/releases)**:
+Сборки лежат в **[GitHub Releases](https://github.com/iqhater/cinebox/releases)**:
 
 - **Windows x64:** распакуйте zip и запустите `cinebox.exe`. Настройки и база хранятся в той же папке.
 - **Linux x86_64**, на выбор:
@@ -152,7 +152,7 @@ sudo pacman -S --needed base-devel mpv
 #### 2. Сборка и запуск
 
 ```bash
-git clone https://github.com/dexsper/cinebox.git
+git clone https://github.com/iqhater/cinebox.git
 cd cinebox
 cargo run -p cinebox --release
 ```
@@ -235,7 +235,7 @@ cargo install cargo-ndk --locked
 
 Баги и идеи - в Issues. Правки кода - через pull request.
 
-1. Форк, ветка от `master`.
+1. Форк, ветка от `main`.
 2. Перед пушем прогоните `cargo test --workspace`.
 3. Лучше один PR на одну тему. Если правка большая, сначала issue.
 4. Ключи, `settings.json` и sqlite в коммит не кладите.

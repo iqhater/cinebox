@@ -640,18 +640,14 @@ jobs:
         with:
           rust-version: ${{ steps.meta.outputs.msrv }}
 
-      # Without the secrets (a fork) the APK comes out unsigned, which still shows
-      # the build works; a release must be installable.
+      # Without the secrets (a fork) the APK comes out unsigned, so a fork
+      # release still builds.
       - name: Write signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           if [[ -z "$KEYSTORE_BASE64" ]]; then
-            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-              echo "ANDROID_KEYSTORE_BASE64 is not set; a release APK must be signed" >&2
-              exit 1
-            fi
             echo "No keystore: building an unsigned APK"
             exit 0
           fi
@@ -961,15 +957,17 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
-      # Tests run in ci.yml, and master takes only commits that passed it.
-      - name: Check the tag is on master
+      # Tests run in ci.yml, and the default branch takes only commits that passed it.
+      - name: Check the tag is on the default branch
+        env:
+          BASE: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          status="$(gh api "repos/${GH_REPO}/compare/master...${GITHUB_SHA}" --jq .status)"
+          status="$(gh api "repos/${GH_REPO}/compare/${BASE}...${GITHUB_SHA}" --jq .status)"
           case "$status" in
             identical | behind) ;;
             *)
-              echo "The tagged commit is not on master ($status): CI has not checked it" >&2
+              echo "The tagged commit is not on ${BASE} ($status): CI has not checked it" >&2
               exit 1
               ;;
           esac

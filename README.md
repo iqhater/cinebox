@@ -2,7 +2,7 @@
 
 [What and why](#what-and-why) | [Features](#features) | [How it works](#how-it-works) | [Install](#install) | [Architecture](#architecture) | [Contributing](#contributing) | [Disclaimer](#disclaimer)
 
-![GitHub release](https://img.shields.io/github/v/release/dexsper/cinebox?style=flat-square) ![Windows x64](https://img.shields.io/badge/Windows-x64-0078d4?style=flat-square&logo=windows&logoColor=white) ![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-fcc624?style=flat-square&logo=linux&logoColor=black) ![Android TV & phones 8.0+](https://img.shields.io/badge/Android_TV_%26_phones-8.0+-3ddc84?style=flat-square&logo=android&logoColor=white) ![Rust 1.95+](https://img.shields.io/badge/Rust-1.95+-dea584?style=flat-square&logo=rust) ![GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square)
+![GitHub release](https://img.shields.io/github/v/release/iqhater/cinebox?style=flat-square) ![Windows x64](https://img.shields.io/badge/Windows-x64-0078d4?style=flat-square&logo=windows&logoColor=white) ![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-fcc624?style=flat-square&logo=linux&logoColor=black) ![Android TV & phones 8.0+](https://img.shields.io/badge/Android_TV_%26_phones-8.0+-3ddc84?style=flat-square&logo=android&logoColor=white) ![Rust 1.95+](https://img.shields.io/badge/Rust-1.95+-dea584?style=flat-square&logo=rust) ![GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square)
 
 <p align="center">
   <img src="docs/cinebox_main_filters_ru.png" alt="Cinebox on the desktop" width="78%">
@@ -94,7 +94,7 @@ flowchart LR
 
 ## Install
 
-Get a build from **[GitHub Releases](https://github.com/dexsper/cinebox/releases)**:
+Get a build from **[GitHub Releases](https://github.com/iqhater/cinebox/releases)**:
 
 - **Windows x64:** unpack the zip and run `cinebox.exe`. Settings and the database stay in that folder.
 - **Linux x86_64**, pick one:
@@ -147,7 +147,7 @@ sudo pacman -S --needed base-devel mpv
 #### 2. Build and run
 
 ```bash
-git clone https://github.com/dexsper/cinebox.git
+git clone https://github.com/iqhater/cinebox.git
 cd cinebox
 cargo run -p cinebox --release
 ```
@@ -225,7 +225,7 @@ The repo is split into crates. The window and screens live in `cinebox`, the res
 
 Bugs and ideas go in Issues. Code changes go through a pull request.
 
-1. Fork, branch off `master`.
+1. Fork, branch off `main`.
 2. Run `cargo test --workspace` before you push.
 3. One PR per topic is better. If the change is large, open an issue first.
 4. Do not commit keys, `settings.json`, or sqlite files.

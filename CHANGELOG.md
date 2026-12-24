@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-24
+
 ### Added
 
 - Seedpipe as a streaming server next to TorrServer: in Settings > Torrent server choose Seedpipe and enter its address and `SEEDPIPE_TOKEN`. Torrent search, files, preload, playback, positions saved on the server, and Continue on other devices work through it.
@@ -35,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Movie titles in Indian scripts (Tamil, Telugu, Malayalam, Kannada, Bengali, Punjabi, Gujarati and Odia) show correctly instead of question marks.
 - Active filter chips stay visible after switching to another screen from the side menu and coming back, while the badge count and selected genres remain in sync.
 - The close X in filter headers is centered, and the torrent filter panel can be closed with its X button.
+- On Android, Cinebox runs on GPUs with OpenGL ES 2 only, such as the Mali-450, instead of failing to start.
+- On Android, AC3, DTS and TrueHD audio is decoded with FFmpeg instead of staying silent.
+- A database whose migration fails is kept, and the app shows its database notice, instead of the file being deleted with lists and history.
+- When mpv cannot open a stream, the player shows the error instead of a black screen, and lists passed to mpv (headers, trailer URLs) are no longer split at commas or colons.
 
 ## [0.12.1] - 2026-12-21
 
@@ -295,7 +301,8 @@ First public release
 - Settings checks for the TMDB key, the parser, and TorrServer, plus a speed test and cache clear.
 - Portable data: `settings.json` and `cinebox.sqlite` sit next to the executable.
 
-[Unreleased]: https://github.com/dexsper/cinebox/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/iqhater/cinebox/compare/v0.12.1...v0.14.0
 [0.12.1]: https://github.com/dexsper/cinebox/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/dexsper/cinebox/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/dexsper/cinebox/compare/v0.10.0...v0.11.0
