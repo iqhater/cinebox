@@ -1,11 +1,12 @@
 //! TMDB pages, home rows and shelves, read through the local cache.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use cinebox_core::{
-    CacheKey, HOME_SLOW_TTL, HomeCatalog, HomeRow, HomeRowId, KIND_HOME, KIND_MEDIA, KIND_PERSON, MediaDetails,
-    MediaKind, PersonDetails, RECENT_ROW_LIMIT, Section, Store, TmdbId, language_key, media_cache_id, person_cache_id,
-    poster_paths,
+    CacheKey, CatalogItem, HOME_SLOW_TTL, HomeCatalog, HomeRow, HomeRowId, KIND_HOME, KIND_MEDIA, KIND_PERSON,
+    MediaDetails, MediaKind, PersonDetails, RECENT_ROW_LIMIT, Section, Store, TmdbId, language_key, media_cache_id,
+    person_cache_id, poster_paths,
 };
 use cinebox_tmdb::{
     DiscoverQuery, SectionRow, ShelfId, ShelfRow, fetch_catalog_page, fetch_discover_page, fetch_home, fetch_media,
@@ -30,11 +31,20 @@ pub(crate) async fn load_discover_page(
     tmdb: TmdbCtx,
     query: DiscoverQuery,
     page: u32,
+    watched: Option<HashSet<(MediaKind, TmdbId)>>,
 ) -> Result<cinebox_tmdb::CatalogPage, JobError> {
     let language = Some(tmdb.language);
-    let fetched = fetch_discover_page(tmdb.api()?, &query, page, language, &tmdb.net).await;
+    let mut fetched = tmdb.note(fetch_discover_page(tmdb.api()?, &query, page, language, &tmdb.net).await)?;
 
-    Ok(tmdb.note(fetched)?)
+    if let Some(watched) = watched {
+        hide_watched(&mut fetched.items, &watched);
+    }
+
+    Ok(fetched)
+}
+
+fn hide_watched(items: &mut Vec<CatalogItem>, watched: &HashSet<(MediaKind, TmdbId)>) {
+    items.retain(|item| !watched.contains(&(item.kind, item.id)));
 }
 
 /// Section hub from disk. `fresh` is true when every remote shelf is within its TTL.
@@ -260,4 +270,31 @@ pub(crate) async fn load_person(
 
     details.apply_typography();
     Ok(Box::new(details))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(kind: MediaKind, id: u32) -> CatalogItem {
+        CatalogItem {
+            id: TmdbId::new(id),
+            kind,
+            title: format!("Title {id}"),
+            year: None,
+            vote: None,
+            poster_path: None,
+        }
+    }
+
+    #[test]
+    fn hide_watched_drops_matching_kind_and_id() {
+        let mut items = vec![item(MediaKind::Movie, 1), item(MediaKind::Tv, 1), item(MediaKind::Movie, 2)];
+        let watched = HashSet::from([(MediaKind::Movie, TmdbId::new(1)), (MediaKind::Tv, TmdbId::new(1))]);
+
+        hide_watched(&mut items, &watched);
+
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, TmdbId::new(2));
+    }
 }

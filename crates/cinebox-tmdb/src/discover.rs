@@ -106,6 +106,16 @@ impl DiscoverSort {
     }
 }
 
+/// TMDB `/discover/tv` `with_status` values.
+pub mod tv_status {
+    pub const RETURNING: u8 = 0;
+    pub const PLANNED: u8 = 1;
+    pub const IN_PRODUCTION: u8 = 2;
+    pub const ENDED: u8 = 3;
+    pub const CANCELLED: u8 = 4;
+    pub const PILOT: u8 = 5;
+}
+
 /// Minimum votes applied to rating sorts so single-vote titles do not top the list.
 const RATING_SORT_MIN_VOTES: u32 = 300;
 
@@ -121,7 +131,13 @@ pub struct DiscoverQuery {
     pub without_keywords: Vec<u32>,
     /// Any may match.
     pub companies: Vec<u32>,
+    /// Any may match.
+    pub origin_countries: Vec<&'static str>,
+    /// Dropped client-side: TMDB discover has no `without_origin_country`.
+    pub exclude_origin_countries: Vec<&'static str>,
     pub original_language: Option<&'static str>,
+    /// TV only: one of [`tv_status`].
+    pub tv_status: Option<u8>,
     /// Dropped client-side: TMDB discover has no `without_original_language`.
     pub exclude_original_language: Option<&'static str>,
     pub released_from: Option<Date>,
@@ -144,7 +160,10 @@ impl DiscoverQuery {
             keywords: Vec::new(),
             without_keywords: Vec::new(),
             companies: Vec::new(),
+            origin_countries: Vec::new(),
+            exclude_origin_countries: Vec::new(),
             original_language: None,
+            tv_status: None,
             exclude_original_language: None,
             released_from: None,
             released_to: None,
@@ -193,8 +212,16 @@ impl DiscoverQuery {
         push_ids(&mut out, "without_keywords", &self.without_keywords, ",");
         push_ids(&mut out, "with_companies", &self.companies, "|");
 
+        if !self.origin_countries.is_empty() {
+            out.push(("with_origin_country", self.origin_countries.join("|")));
+        }
+
         if let Some(language) = self.original_language {
             out.push(("with_original_language", language.to_owned()));
+        }
+
+        if tv && let Some(status) = self.tv_status {
+            out.push(("with_status", status.to_string()));
         }
 
         let released_to = match self.sort {
@@ -361,6 +388,36 @@ mod tests {
             query.sort = DiscoverSort::Revenue;
 
             assert_eq!(param(&query.params(TODAY), "sort_by"), Some("popularity.desc"));
+        }
+
+        #[test]
+        fn origin_countries_are_joined_as_any_of() {
+            let mut query = DiscoverQuery::new(MediaKind::Movie);
+            query.origin_countries = vec!["US", "GB"];
+
+            assert_eq!(param(&query.params(TODAY), "with_origin_country"), Some("US|GB"));
+        }
+
+        #[test]
+        fn tv_status_is_sent_for_tv_only() {
+            let mut tv = DiscoverQuery::new(MediaKind::Tv);
+            tv.tv_status = Some(tv_status::ENDED);
+
+            let mut movie = DiscoverQuery::new(MediaKind::Movie);
+            movie.tv_status = Some(tv_status::ENDED);
+
+            assert_eq!(param(&tv.params(TODAY), "with_status"), Some("3"));
+            assert_eq!(param(&movie.params(TODAY), "with_status"), None);
+        }
+
+        #[test]
+        fn excluded_countries_stay_out_of_params() {
+            let mut query = DiscoverQuery::new(MediaKind::Tv);
+            query.exclude_origin_countries = vec!["US"];
+            let params = query.params(TODAY);
+
+            assert_eq!(param(&params, "with_origin_country"), None);
+            assert_eq!(param(&params, "without_origin_country"), None);
         }
     }
 }

@@ -342,7 +342,8 @@ pub(crate) async fn fetch_source_page(
     match source {
         ShelfSource::Local => Ok(CatalogPage { items: Vec::new(), page: page.max(1), total_pages: 1 }),
         ShelfSource::List { path, kind } => {
-            let request = ListRequest { path, params: &[], kind: *kind, exclude_language: None };
+            let request =
+                ListRequest { path, params: &[], kind: *kind, exclude_language: None, exclude_countries: &[] };
             fetch_list(net, api, language, &request, page).await
         }
         ShelfSource::Discover(query) => {
@@ -352,6 +353,7 @@ pub(crate) async fn fetch_source_page(
                 params: &params,
                 kind: Some(query.kind),
                 exclude_language: query.exclude_original_language,
+                exclude_countries: &query.exclude_origin_countries,
             };
             fetch_list(net, api, language, &request, page).await
         }
