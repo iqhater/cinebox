@@ -170,8 +170,8 @@ fn content_margin(ctx: &Context, screen: Screen, theme: &Theme, with_rail: bool)
 fn navigation(ui: &Ui, body: Rect, theme: &Theme, state: RailState) -> Option<NavAction> {
     match platform::compact(ui.ctx()) {
         None => rail::show(ui, body, theme, state),
-        Some(Compact::Narrow) => compact_nav::bottom_bar(ui, theme, state.active).map(NavAction::OpenRail),
-        Some(Compact::Short) => compact_nav::slim_rail(ui, body, theme, state.active).map(NavAction::OpenRail),
+        Some(Compact::Narrow) => compact_nav::bottom_bar(ui, theme, state.active, state.is_settings_open),
+        Some(Compact::Short) => compact_nav::slim_rail(ui, body, theme, state.active, state.is_settings_open),
     }
 }
 

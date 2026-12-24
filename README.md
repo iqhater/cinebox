@@ -5,8 +5,9 @@
 ![GitHub release](https://img.shields.io/github/v/release/iqhater/cinebox?style=flat-square) ![Windows x64](https://img.shields.io/badge/Windows-x64-0078d4?style=flat-square&logo=windows&logoColor=white) ![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-fcc624?style=flat-square&logo=linux&logoColor=black) ![Android TV & phones 8.0+](https://img.shields.io/badge/Android_TV_%26_phones-8.0+-3ddc84?style=flat-square&logo=android&logoColor=white) ![Rust 1.95+](https://img.shields.io/badge/Rust-1.95+-dea584?style=flat-square&logo=rust) ![GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue?style=flat-square)
 
 <p align="center">
-  <img src="docs/cinebox_main_filters_ru.png" alt="Cinebox on the desktop" width="78%">
-  <img src="docs/phone-en.png" alt="Cinebox on a phone" width="20%">
+  <img src="docs/cinebox_main_filters_ru.png" alt="Cinebox on the desktop" width="66%">
+  <img src="docs/phone_android_ru.png" alt="Cinebox on a phone" width="16%">
+  <img src="docs/phone_android_card_ru.png" alt="Cinebox title page on a phone" width="16%">
 </p>
 
 ## What and why

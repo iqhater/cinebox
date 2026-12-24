@@ -24,8 +24,8 @@ const HISTORY_PAD_BOTTOM: f32 = 8.0;
 const HISTORY_GAP: f32 = 2.0;
 const ROW_PAD_X: f32 = 6.0;
 const ROW_ICON_GAP: f32 = 8.0;
-/// Between the field and the square buttons beside it.
-pub(crate) const MIC_GAP: f32 = 6.0;
+/// Between the field and the microphone beside it.
+const MIC_GAP: f32 = 6.0;
 const LISTEN_PULSE_SECS: f64 = 1.6;
 /// The open history keeps this far above the keyboard or the screen's bottom.
 const HISTORY_FLOOR_GAP: f32 = 8.0;
@@ -51,16 +51,6 @@ impl Sizes {
 
         Self { row_h: button::TOUCH_H, field_font: theme.text_label, row_font: theme.text_label }
     }
-}
-
-/// A square button beside the field, drawn like the microphone.
-#[derive(Clone, Copy)]
-pub(crate) struct SquareButton<'a> {
-    pub id: Id,
-    pub icon: MaterialIcon,
-    pub hint: &'a str,
-    /// Stays highlighted, as while the page it opens is shown.
-    pub is_lit: bool,
 }
 
 /// Fill and glyph color of a square button beside the field.
@@ -490,19 +480,6 @@ fn mic_button(ui: &mut Ui, theme: &Theme, rect: Rect, listening: bool) -> bool {
     paint_square(ui, theme, rect, ICON_MIC, colors);
 
     response.on_hover_text(hint.as_ref()).clicked()
-}
-
-#[must_use]
-pub(crate) fn square_button(ui: &mut Ui, theme: &Theme, rect: Rect, square: SquareButton<'_>) -> egui::Response {
-    let response = click_rect(ui, square.id, rect);
-    let enabled = response.enabled();
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, square.hint));
-
-    let is_lit = square.is_lit || focus::lit(&response);
-    let fill = if is_lit { theme.widget_hover } else { theme.input_bg };
-    paint_square(ui, theme, rect, square.icon, SquareColors { fill, icon: theme.muted_bright });
-
-    response.on_hover_text(square.hint)
 }
 
 fn paint_square(ui: &Ui, theme: &Theme, rect: Rect, icon: MaterialIcon, colors: SquareColors) {

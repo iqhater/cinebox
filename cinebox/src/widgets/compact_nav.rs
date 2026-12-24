@@ -1,7 +1,7 @@
 //! Phone navigation: a bar along the bottom while the phone stands upright, a
-//! slim rail along the side while it lies on its side. Both offer Home, My
-//! lists and a Sections menu with the catalog sections, so the side rail's six
-//! entries fit a small screen. Taps only: nothing waits for hover.
+//! slim rail along the side while it lies on its side. Both offer the same
+//! icon-only places: a Sections menu with the catalog sections, Home, My lists
+//! and Settings. Taps only: nothing waits for hover.
 
 use cinebox_core::Section;
 use egui::{
@@ -9,35 +9,32 @@ use egui::{
     WidgetInfo, WidgetType, pos2, vec2,
 };
 use egui_material_icons::MaterialIcon;
-use egui_material_icons::icons::ICON_VIDEO_LIBRARY;
+use egui_material_icons::icons::{ICON_SETTINGS, ICON_VIDEO_LIBRARY};
 use rust_i18n::t;
 
-use crate::app::nav::RailEntry;
+use crate::app::nav::{NavAction, RailEntry};
 use crate::platform;
 use crate::theme::Theme;
 use crate::widgets::button::click_rect;
 use crate::widgets::flyout;
-use crate::widgets::poster::{self, Wrap};
 use crate::widgets::rail::{self, ACCENT_W};
 
 /// Height of the bottom bar above the gesture area.
 const BAR_H: f32 = 56.0;
-const HOME_D: f32 = 56.0;
-/// How far Home stands out above the bar's top edge.
-const HOME_RAISE: f32 = 12.0;
-const HOME_ICON_GROWTH: f32 = 1.4;
+/// The phone navigation's icons stand out this much larger than a rail's.
+const NAV_ICON_GROWTH: f32 = 1.4;
+/// Height of an item in either phone navigation, and the side of a slim rail item.
+const ITEM_H: f32 = 48.0;
 /// A bottom bar slot's item keeps this far from the slot's sides.
-const SLOT_INSET: f32 = 8.0;
-const SLOT_ITEM_H: f32 = 48.0;
+const BAR_ITEM_INSET: f32 = 8.0;
 /// Width of the slim rail's item column, cutout not included.
-const SLIM_W: f32 = 80.0;
+const SLIM_W: f32 = 56.0;
 const SLIM_INSET: f32 = 4.0;
-const SLIM_ITEM_H: f32 = 56.0;
 const ITEM_GAP: f32 = 4.0;
-const LABEL_GAP: f32 = 2.0;
+/// Room the rule between the slim rail's groups takes.
+const RULE_GAP: f32 = ITEM_GAP * 3.0;
 /// Length of the active item's accent bar, as on the side rail.
 const ACCENT_LEN: f32 = 22.0;
-const ACCENT_INSET: f32 = 10.0;
 const MENU_W: f32 = 220.0;
 const MENU_ITEM_H: f32 = 48.0;
 const MENU_GAP: f32 = 8.0;
@@ -45,12 +42,13 @@ const MENU_GAP: f32 = 8.0;
 const MENU_ICON_X: f32 = 22.0;
 const MENU_LABEL_X: f32 = 52.0;
 
-/// The three places the phone navigation offers, in reading order.
+/// The places the phone navigation offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Slot {
     Sections,
     Home,
     Library,
+    Settings,
 }
 
 /// What a slot shows this frame.
@@ -67,11 +65,11 @@ struct Cover {
     height: f32,
 }
 
-/// Room the bottom bar takes from the bottom of the screen: the bar, Home
-/// standing out above it, and the gesture area below.
+/// Room the bottom bar takes from the bottom of the screen: the bar and the
+/// gesture area below.
 #[must_use]
 pub(crate) fn bar_reserve(ctx: &Context) -> f32 {
-    platform::edge_inset(ctx).bottomf() + BAR_H + HOME_RAISE
+    platform::edge_inset(ctx).bottomf() + BAR_H
 }
 
 /// Room the slim rail takes from the left edge, cutout included.
@@ -101,9 +99,14 @@ fn slot_id(slot: Slot) -> Id {
     Id::new(("cinebox-compact-nav", slot as u8))
 }
 
-/// The bar along the bottom of an upright phone. Returns the entry tapped
-/// this frame. Hidden while the on-screen keyboard covers it.
-pub(crate) fn bottom_bar(parent: &Ui, theme: &Theme, active: Option<RailEntry>) -> Option<RailEntry> {
+/// The bar along the bottom of an upright phone. Returns the navigation
+/// action tapped this frame. Hidden while the on-screen keyboard covers it.
+pub(crate) fn bottom_bar(
+    parent: &Ui,
+    theme: &Theme,
+    active: Option<RailEntry>,
+    is_settings_open: bool,
+) -> Option<NavAction> {
     let ctx = parent.ctx();
     let edge = platform::edge_inset(ctx);
     if platform::keyboard_inset(ctx) > edge.bottomf() {
@@ -112,8 +115,7 @@ pub(crate) fn bottom_bar(parent: &Ui, theme: &Theme, active: Option<RailEntry>) 
 
     let screen = ctx.content_rect();
     let bar_top = screen.bottom() - edge.bottomf() - BAR_H;
-    let area_top = bar_top - HOME_RAISE;
-    let area = Rect::from_min_max(pos2(screen.left(), area_top), screen.right_bottom());
+    let area = Rect::from_min_max(pos2(screen.left(), bar_top), screen.right_bottom());
     let row = Rect::from_min_max(
         pos2(screen.left() + edge.leftf(), bar_top),
         pos2(screen.right() - edge.rightf(), bar_top + BAR_H),
@@ -129,61 +131,74 @@ pub(crate) fn bottom_bar(parent: &Ui, theme: &Theme, active: Option<RailEntry>) 
         ui.set_min_size(area.size());
         ui.interact(area, id, Sense::hover());
 
-        let home = Rect::from_center_size(pos2(row.center().x, row.center().y - HOME_RAISE), vec2(HOME_D, HOME_D));
         let back = Rect::from_min_max(pos2(screen.left(), bar_top), screen.right_bottom());
-        paint_bar(ui, theme, back, home);
+        paint_bar(ui, theme, back);
 
-        bar_slots(ui, theme, row, home, active)
+        bar_slots(ui, theme, row, active, is_settings_open)
     });
 
     shown.inner
 }
 
-/// The bar's background, with Home's disc standing out of its top edge.
-fn paint_bar(ui: &Ui, theme: &Theme, back: Rect, home: Rect) {
+/// The bar's background, from its top rule down to the screen's bottom.
+fn paint_bar(ui: &Ui, theme: &Theme, back: Rect) {
     let painter = ui.painter();
-    let radius = home.width() * 0.5;
-    let rule = theme.edge();
-
-    painter.circle(home.center(), radius, theme.chrome_bg, rule);
     painter.rect_filled(back, 0.0, theme.chrome_bg);
-    painter.hline(back.x_range(), back.top() + 0.5, rule);
-    // The disc covers the bar's top rule, so Home reads as one raised button.
-    painter.circle_filled(home.center(), radius - 0.5, theme.chrome_bg);
+    painter.hline(back.x_range(), back.top() + 0.5, theme.edge());
 }
 
-fn bar_slots(ui: &Ui, theme: &Theme, row: Rect, home: Rect, active: Option<RailEntry>) -> Option<RailEntry> {
-    let slot_w = row.width() / 3.0;
-    let item_inset = vec2(SLOT_INSET, (BAR_H - SLOT_ITEM_H) * 0.5);
-    let sections_slot = Rect::from_min_size(row.min, vec2(slot_w, BAR_H));
-    let library_slot = Rect::from_min_size(pos2(row.right() - slot_w, row.top()), vec2(slot_w, BAR_H));
-    let sections_rect = sections_slot.shrink2(item_inset);
+fn bar_slots(
+    ui: &Ui,
+    theme: &Theme,
+    row: Rect,
+    active: Option<RailEntry>,
+    is_settings_open: bool,
+) -> Option<NavAction> {
+    let slot_w = row.width() / 4.0;
+    let item_inset = vec2(BAR_ITEM_INSET, (BAR_H - ITEM_H) * 0.5);
+    let item_rect = |offset: f32| {
+        Rect::from_min_size(pos2(row.left() + offset, row.top()), vec2(slot_w, BAR_H)).shrink2(item_inset)
+    };
+    let mut picked = None;
 
     let sections = sections_look(active);
-    let sections_place = Place { slot: Slot::Sections, rect: sections_rect, accent: Accent::Bottom };
-    let toggled = side_item(ui, theme, sections_place, &sections);
-    let anchor = MenuAnchor { rect: sections_rect, align: RectAlign::TOP_START };
-    let mut picked = sections_menu(ui, theme, anchor, toggled, active);
-
-    if home_item(ui, theme, home, active == Some(RailEntry::Home)) {
-        picked = Some(RailEntry::Home);
+    let sections_place = Place { slot: Slot::Sections, rect: item_rect(0.0), accent: Accent::Bottom };
+    let toggled = nav_item(ui, theme, sections_place, &sections);
+    let anchor = MenuAnchor { rect: sections_place.rect, align: RectAlign::TOP_START };
+    if let Some(entry) = sections_menu(ui, theme, anchor, toggled, active) {
+        picked = Some(NavAction::OpenRail(entry));
     }
 
-    let library = entry_look(RailEntry::Library, active);
-    let library_place = Place { slot: Slot::Library, rect: library_slot.shrink2(item_inset), accent: Accent::Bottom };
-    if side_item(ui, theme, library_place, &library) {
-        picked = Some(RailEntry::Library);
+    let home_place = Place { slot: Slot::Home, rect: item_rect(slot_w), accent: Accent::Bottom };
+    if nav_item(ui, theme, home_place, &entry_look(RailEntry::Home, active)) {
+        picked = Some(NavAction::OpenRail(RailEntry::Home));
+    }
+
+    let library_place = Place { slot: Slot::Library, rect: item_rect(slot_w * 2.0), accent: Accent::Bottom };
+    if nav_item(ui, theme, library_place, &entry_look(RailEntry::Library, active)) {
+        picked = Some(NavAction::OpenRail(RailEntry::Library));
+    }
+
+    let settings_place = Place { slot: Slot::Settings, rect: item_rect(slot_w * 3.0), accent: Accent::Bottom };
+    if nav_item(ui, theme, settings_place, &settings_look(is_settings_open)) {
+        picked = Some(NavAction::OpenSettings);
     }
 
     picked
 }
 
 /// The rail along the left edge of a phone on its side, starting below the
-/// title bar at `body`'s top. Returns the entry tapped this frame.
-pub(crate) fn slim_rail(parent: &Ui, body: Rect, theme: &Theme, active: Option<RailEntry>) -> Option<RailEntry> {
+/// title bar at `body`'s top. Returns the navigation action tapped this frame.
+pub(crate) fn slim_rail(
+    parent: &Ui,
+    body: Rect,
+    theme: &Theme,
+    active: Option<RailEntry>,
+    is_settings_open: bool,
+) -> Option<NavAction> {
     let ctx = parent.ctx();
-    let edge = platform::edge_inset(ctx).leftf();
-    let rect = Rect::from_min_max(body.min, pos2(body.left() + edge + SLIM_W, body.bottom()));
+    let edge = platform::edge_inset(ctx);
+    let rect = Rect::from_min_max(body.min, pos2(body.left() + edge.leftf() + SLIM_W, body.bottom()));
     let id = Id::new("cinebox-slim-rail");
 
     let area_id = id.with("area");
@@ -193,42 +208,60 @@ pub(crate) fn slim_rail(parent: &Ui, body: Rect, theme: &Theme, active: Option<R
         ui.painter().rect_filled(rect, 0.0, theme.chrome_bg);
         ui.painter().vline(rect.right() - 0.5, rect.y_range(), theme.edge());
 
-        let column = Rect::from_min_max(pos2(rect.left() + edge, rect.top()), rect.max);
-        rail_items(ui, theme, column, active)
+        let column = Rect::from_min_max(
+            pos2(rect.left() + edge.leftf(), rect.top()),
+            pos2(rect.right(), rect.bottom() - edge.bottomf()),
+        );
+        rail_items(ui, theme, column, active, is_settings_open)
     });
 
     shown.inner
 }
 
-fn rail_items(ui: &Ui, theme: &Theme, column: Rect, active: Option<RailEntry>) -> Option<RailEntry> {
-    let item_size = vec2(SLIM_W - SLIM_INSET * 2.0, SLIM_ITEM_H);
+fn rail_items(
+    ui: &Ui,
+    theme: &Theme,
+    column: Rect,
+    active: Option<RailEntry>,
+    is_settings_open: bool,
+) -> Option<NavAction> {
+    let item_size = vec2(SLIM_W - SLIM_INSET * 2.0, ITEM_H);
     let left = column.left() + SLIM_INSET;
-    let mut top = column.top() + ITEM_GAP * 2.0;
+    let stack_h = ITEM_H * 4.0 + ITEM_GAP * 2.0 + RULE_GAP;
+    let mut top = column.center().y - stack_h * 0.5;
     let mut picked = None;
 
     let home = Rect::from_min_size(pos2(left, top), item_size);
     let home_place = Place { slot: Slot::Home, rect: home, accent: Accent::Left };
-    if side_item(ui, theme, home_place, &entry_look(RailEntry::Home, active)) {
-        picked = Some(RailEntry::Home);
+    if nav_item(ui, theme, home_place, &entry_look(RailEntry::Home, active)) {
+        picked = Some(NavAction::OpenRail(RailEntry::Home));
     }
 
-    top += SLIM_ITEM_H + ITEM_GAP;
+    top += ITEM_H + ITEM_GAP;
     let sections_rect = Rect::from_min_size(pos2(left, top), item_size);
     let sections = sections_look(active);
     let sections_place = Place { slot: Slot::Sections, rect: sections_rect, accent: Accent::Left };
-    let toggled = side_item(ui, theme, sections_place, &sections);
+    let toggled = nav_item(ui, theme, sections_place, &sections);
     let anchor = MenuAnchor { rect: sections_rect, align: RectAlign::RIGHT_START };
-    picked = sections_menu(ui, theme, anchor, toggled, active).or(picked);
+    if let Some(entry) = sections_menu(ui, theme, anchor, toggled, active) {
+        picked = Some(NavAction::OpenRail(entry));
+    }
 
-    top += SLIM_ITEM_H + ITEM_GAP;
-    let rule_y = top + ITEM_GAP;
+    top += ITEM_H + RULE_GAP;
+    let rule_y = top - RULE_GAP * 0.5;
     ui.painter().hline(left..=(left + item_size.x), rule_y, theme.edge());
 
-    top += ITEM_GAP * 3.0;
     let library = Rect::from_min_size(pos2(left, top), item_size);
     let library_place = Place { slot: Slot::Library, rect: library, accent: Accent::Left };
-    if side_item(ui, theme, library_place, &entry_look(RailEntry::Library, active)) {
-        picked = Some(RailEntry::Library);
+    if nav_item(ui, theme, library_place, &entry_look(RailEntry::Library, active)) {
+        picked = Some(NavAction::OpenRail(RailEntry::Library));
+    }
+
+    top += ITEM_H + ITEM_GAP;
+    let settings = Rect::from_min_size(pos2(left, top), item_size);
+    let settings_place = Place { slot: Slot::Settings, rect: settings, accent: Accent::Left };
+    if nav_item(ui, theme, settings_place, &settings_look(is_settings_open)) {
+        picked = Some(NavAction::OpenSettings);
     }
 
     picked
@@ -249,6 +282,10 @@ fn sections_look(active: Option<RailEntry>) -> SlotLook {
     SlotLook { icon: rail::icon(entry), label: rail::label(entry).into_owned(), is_active: true }
 }
 
+fn settings_look(is_active: bool) -> SlotLook {
+    SlotLook { icon: ICON_SETTINGS, label: t!("nav.settings").into_owned(), is_active }
+}
+
 /// Which edge of an item carries the active accent: the one toward the screen edge.
 #[derive(Clone, Copy)]
 enum Accent {
@@ -264,8 +301,8 @@ struct Place {
     accent: Accent,
 }
 
-/// An item with its icon above its label. `true` when tapped.
-fn side_item(ui: &Ui, theme: &Theme, place: Place, look: &SlotLook) -> bool {
+/// An item with its icon centered inside. `true` when tapped.
+fn nav_item(ui: &Ui, theme: &Theme, place: Place, look: &SlotLook) -> bool {
     let Place { slot, rect, accent } = place;
     let response = click_rect(ui, slot_id(slot), rect);
     let is_active = look.is_active;
@@ -277,7 +314,7 @@ fn side_item(ui: &Ui, theme: &Theme, place: Place, look: &SlotLook) -> bool {
         paint_accent(ui, theme, rect, accent);
     }
 
-    paint_stacked(ui, theme, rect, look);
+    paint_icon(ui, theme, rect, look);
 
     response.clicked()
 }
@@ -295,51 +332,15 @@ fn paint_accent(ui: &Ui, theme: &Theme, rect: Rect, accent: Accent) {
     ui.painter().rect_filled(bar, theme.rounding(ACCENT_W), theme.title);
 }
 
-/// Icon centered above a one-line label, the label cut short with an ellipsis
-/// when the item is too narrow for it.
-fn paint_stacked(ui: &Ui, theme: &Theme, rect: Rect, look: &SlotLook) {
+/// Icon centered on its ink bounds, so every glyph sits in the middle of its
+/// slot.
+fn paint_icon(ui: &Ui, theme: &Theme, rect: Rect, look: &SlotLook) {
     let foreground = if look.is_active { theme.title } else { theme.muted_bright };
     let painter = ui.painter();
-    let icon = painter.layout_no_wrap(
-        look.icon.codepoint.to_owned(),
-        FontId::new(theme.text_icon_lg, look.icon.font_family()),
-        foreground,
-    );
-
-    let wrap = Wrap { color: foreground, font_size: theme.text_caption, width: rect.width(), max_rows: 1 };
-    let label = poster::wrap_lines(ui, theme, &look.label, wrap);
-
-    let stack_h = icon.size().y + LABEL_GAP + label.size().y;
-    let top = rect.center().y - stack_h * 0.5;
-    let icon_pos = pos2(rect.center().x - icon.size().x * 0.5, top);
-    let label_pos = pos2(rect.center().x - label.size().x * 0.5, top + icon.size().y + LABEL_GAP);
-
-    painter.galley(icon_pos, icon, foreground);
-    painter.galley(label_pos, label, foreground);
-}
-
-/// Home: a larger round button standing out of the bar, icon only.
-fn home_item(ui: &Ui, theme: &Theme, disc: Rect, is_active: bool) -> bool {
-    let response = click_rect(ui, slot_id(Slot::Home), disc);
-    let label = rail::label(RailEntry::Home);
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, is_active, label.as_ref()));
-
-    let painter = ui.painter();
-    let fill = rail::item_fill(&response, is_active, theme);
-    painter.circle_filled(disc.center(), disc.width() * 0.5 - 0.5, fill);
-
-    let foreground = if is_active { theme.title } else { theme.muted_bright };
-    let glyph = rail::icon(RailEntry::Home);
-    let font = FontId::new(theme.text_icon_lg * HOME_ICON_GROWTH, glyph.font_family());
-    painter.text(disc.center(), Align2::CENTER_CENTER, glyph.codepoint, font, foreground);
-
-    if is_active {
-        let accent_center = pos2(disc.center().x, disc.bottom() - ACCENT_INSET);
-        let accent = Rect::from_center_size(accent_center, vec2(ACCENT_LEN, ACCENT_W));
-        painter.rect_filled(accent, theme.rounding(ACCENT_W), theme.title);
-    }
-
-    response.clicked()
+    let font = FontId::new(theme.text_icon_lg * NAV_ICON_GROWTH, look.icon.font_family());
+    let icon = painter.layout_no_wrap(look.icon.codepoint.to_owned(), font, foreground);
+    let pos = pos2(rect.center().x - icon.mesh_bounds.center().x, rect.center().y - icon.mesh_bounds.center().y);
+    painter.galley(pos, icon, foreground);
 }
 
 /// Where the Sections menu hangs: off this item, on this side.

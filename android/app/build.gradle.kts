@@ -18,6 +18,9 @@ val cargoVersionCode: Int = run {
 /** Release signing comes from the environment (CI secrets); without it the APK is unsigned. */
 val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 
+/** Debug builds add the x86_64 emulator; releases ship the two ARM ABIs. */
+val isDebugBuild: Boolean = gradle.startParameter.taskNames.any { it.contains("debug", ignoreCase = true) }
+
 android {
     namespace = "io.github.dexsper.cinebox"
     // minSdk is the API level the Rust library is built for (scripts/android-build.sh).
@@ -32,6 +35,9 @@ android {
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (isDebugBuild) {
+                abiFilters += "x86_64"
+            }
         }
     }
 

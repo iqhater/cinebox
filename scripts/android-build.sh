@@ -5,7 +5,8 @@
 #   ./scripts/android-build.sh debug      # debug-signed APK for adb install
 #
 # Needs: Android SDK (ANDROID_HOME) with an NDK, JDK 17+, the Rust targets
-# aarch64-linux-android and armv7-linux-androideabi, and cargo-ndk:
+# aarch64-linux-android and armv7-linux-androideabi (plus x86_64-linux-android for
+# debug builds on an x86_64 emulator), and cargo-ndk:
 #   cargo install cargo-ndk --locked
 #
 # The Rust library is always built --release: a debug build is too slow to play video.
@@ -30,17 +31,22 @@ fi
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
 
+# Debug builds also target the x86_64 emulator; releases ship ARM only.
+targets=(-t arm64-v8a -t armeabi-v7a)
+libs=("arm64-v8a:aarch64-linux-android" "armeabi-v7a:armv7-linux-androideabi")
+if [ "$variant" = debug ]; then
+  targets+=(-t x86_64)
+  libs+=("x86_64:x86_64-linux-android")
+fi
+
 # minSdk in android/app/build.gradle.kts.
-cargo ndk \
-  -t arm64-v8a -t armeabi-v7a \
-  --platform 26 \
-  build -p cinebox-android --release --locked
+cargo ndk "${targets[@]}" --platform 26 build -p cinebox-android --release --locked
 
 # Not cargo-ndk's -o: it also copies host cdylibs that build scripts depend on
 # (sevenz-rust2), which would ship x86-64 libraries inside the ARM folders.
 jni_libs=android/app/src/main/jniLibs
 rm -rf "$jni_libs"
-for abi_triple in arm64-v8a:aarch64-linux-android armeabi-v7a:armv7-linux-androideabi; do
+for abi_triple in "${libs[@]}"; do
   abi="${abi_triple%%:*}"
   triple="${abi_triple#*:}"
   mkdir -p "$jni_libs/$abi"
