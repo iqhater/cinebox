@@ -65,12 +65,8 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>Title page</caption>
-      <image>https://raw.githubusercontent.com/dexsper/cinebox/master/docs/screen-en.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>Title page in Russian</caption>
-      <image>https://raw.githubusercontent.com/dexsper/cinebox/master/docs/screen-ru.png</image>
+      <caption>Discover with filters</caption>
+      <image>https://raw.githubusercontent.com/iqhater/cinebox/main/docs/cinebox_main_filters_ru.png</image>
     </screenshot>
   </screenshots>
 
