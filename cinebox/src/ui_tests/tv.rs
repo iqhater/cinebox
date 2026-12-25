@@ -765,6 +765,11 @@ fn search_ui(ui: &mut egui::Ui, state: &mut TvState) {
         return;
     };
 
+    if ui.input(|i| i.key_pressed(Key::Escape)) {
+        let ctx = ui.ctx().clone();
+        state.search.consume_escape(&ctx);
+    }
+
     let bar = Rect::from_min_size(pos2(40.0, 40.0), vec2(380.0, 28.0));
     if let Some(action) = state.search.show(ui, &theme, bar) {
         state.searched = Some(action);
@@ -789,6 +794,35 @@ fn search_bar_has_no_microphone_without_speech_input() {
 
     let voice = t!("search.voice");
     assert!(harness.query_by_label(voice.as_ref()).is_none());
+}
+
+#[test]
+fn back_while_typing_leaves_the_search_field_with_history() {
+    let mut harness = harness(search_ui);
+    let device = harness.state().device();
+    harness.state_mut().search.remember("дюна");
+
+    press(&mut harness, Key::ArrowRight);
+    press(&mut harness, Key::Enter);
+    assert!(harness.ctx.text_edit_focused());
+
+    press(&mut harness, Key::BrowserBack);
+    assert!(!harness.ctx.text_edit_focused(), "Back ends typing");
+    assert_eq!(device.keyboard().last(), Some(&None), "the keyboard closes");
+    assert_eq!(
+        harness.ctx.memory(egui::Memory::focused),
+        Some(search::stop_ids()[0]),
+        "the D-pad stays on the search field"
+    );
+
+    press(&mut harness, Key::Enter);
+    let search = TextInputSpec { purpose: TextPurpose::Text, action: TextAction::Search };
+    assert!(harness.ctx.text_edit_focused(), "OK opens the keyboard again");
+    assert_eq!(device.keyboard().last(), Some(&Some(search)));
+
+    device.type_on_keyboard(edited("дюна 2", 7));
+    settle(&mut harness);
+    assert_eq!(harness.state().search.query, "дюна 2");
 }
 
 #[test]

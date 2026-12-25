@@ -151,11 +151,14 @@ impl SearchBar {
             return true;
         }
 
-        let is_typing = ctx.memory(|mem| mem.has_focus(Id::new(EDIT_ID)));
+        let edit_id = Id::new(EDIT_ID);
+        // egui drops the focus on Escape before the app sees it, so the field
+        // must be asked about from where the focus was when the input arrived.
+        let is_typing = ctx.memory(|mem| mem.has_focus(edit_id)) || focus::focused_before_input(ctx) == Some(edit_id);
         let is_history_shown = self.history_open && !self.history.is_empty();
         self.history_open = false;
         if is_typing {
-            ctx.memory_mut(|mem| mem.surrender_focus(Id::new(EDIT_ID)));
+            ctx.memory_mut(|mem| mem.surrender_focus(edit_id));
             return true;
         }
 
@@ -163,7 +166,7 @@ impl SearchBar {
             return false;
         }
 
-        // egui drops the focus on Escape: the D-pad stays on the field it closed the history of.
+        // The D-pad stays on the field it closed the history of.
         if let Some(stop) = focus::focused_before_input(ctx) {
             ctx.memory_mut(|mem| mem.request_focus(stop));
         }

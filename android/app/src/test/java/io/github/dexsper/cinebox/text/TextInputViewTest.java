@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Activity;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.SystemClock;
@@ -13,11 +14,13 @@ import android.view.KeyEvent;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
+import android.widget.FrameLayout;
 
 import androidx.test.core.app.ApplicationProvider;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 
 import java.util.ArrayList;
@@ -92,6 +95,26 @@ public class TextInputViewTest {
 
         view.stop();
         assertFalse(view.onCheckIsTextEditor());
+    }
+
+    @Test
+    public void shouldTakeFocusAgainAfterStopping() {
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        FrameLayout root = new FrameLayout(activity);
+        activity.setContentView(root);
+        TextInputView attached = new TextInputView(activity, listener);
+        root.addView(attached, new FrameLayout.LayoutParams(1, 1));
+        attached.layout(0, 0, 1, 1);
+
+        attached.start(TextPurpose.TEXT, TextAction.SEARCH, new FieldText("ab", 2, 2));
+        assertTrue(attached.hasFocus());
+        attached.stop();
+        assertFalse(attached.hasFocus());
+
+        attached.start(TextPurpose.TEXT, TextAction.SEARCH, new FieldText("cd", 2, 2));
+        assertTrue(attached.hasFocus());
+        InputConnection connection = attached.onCreateInputConnection(new EditorInfo());
+        assertEquals("cd", textOf(connection));
     }
 
     @Test
