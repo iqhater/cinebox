@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-25
+
+### Added
+
+- Choose origin countries in Discover and section filters, either to include them or exclude them. Country names follow the interface language, and excluded countries are kept out of TMDB results so the pages still fill up.
+- The Completed series and Hide watched toggles in the filters now work: Completed series shows only ended shows, while Hide watched removes titles from watch history and completed lists.
+
+### Fixed
+
+- On Android TV, the on-screen keyboard opens reliably again when the search field is activated a second time, and Back while typing with search history shown leaves the field on the search bar.
+
 ## [0.14.2] - 2026-12-24
 
 ### Fixed
@@ -314,7 +325,8 @@ First public release
 - Settings checks for the TMDB key, the parser, and TorrServer, plus a speed test and cache clear.
 - Portable data: `settings.json` and `cinebox.sqlite` sit next to the executable.
 
-[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.14.2...HEAD
+[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/iqhater/cinebox/compare/v0.14.2...v0.15.0
 [0.14.2]: https://github.com/iqhater/cinebox/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/iqhater/cinebox/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/iqhater/cinebox/compare/v0.12.1...v0.14.0

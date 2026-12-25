@@ -99,6 +99,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.15.0" date="2026-12-25">
+      <url type="details">https://github.com/iqhater/cinebox/releases/tag/v0.15.0</url>
+      <description>
+        <p>Country filters in Discover and sections, working Completed series and Hide watched filters, and the Android TV search keyboard reopening reliably.</p>
+      </description>
+    </release>
     <release version="0.14.2" date="2026-12-24">
       <url type="details">https://github.com/iqhater/cinebox/releases/tag/v0.14.2</url>
       <description>
