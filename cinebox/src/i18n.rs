@@ -193,6 +193,13 @@ pub(crate) fn kind_label(kind: MediaKind) -> Cow<'static, str> {
     }
 }
 
+/// Localized country name for a code offered by the discover filter.
+#[must_use]
+pub(crate) fn country_name(code: &str) -> String {
+    let key = format!("country.{}", code.to_ascii_lowercase());
+    tr(&key).into_owned()
+}
+
 /// Format `125` → `2h 5m` / `2 ч 5 мин`.
 #[must_use]
 pub(crate) fn format_runtime(minutes: u32) -> String {

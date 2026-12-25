@@ -16,6 +16,8 @@ pub(crate) struct CatalogListItem {
     pub(crate) first_air_date: Option<String>,
     pub(crate) media_type: Option<String>,
     pub(crate) original_language: Option<String>,
+    #[serde(default)]
+    pub(crate) origin_country: Option<Vec<String>>,
     pub(crate) original_title: Option<String>,
     pub(crate) original_name: Option<String>,
 }

@@ -58,6 +58,14 @@ impl Library {
             .count()
     }
 
+    /// Keys of the entries whose status is `status`.
+    pub(crate) fn status_keys(&self, status: ListStatus) -> impl Iterator<Item = (MediaKind, TmdbId)> + '_ {
+        self.slots
+            .values()
+            .filter(move |slot| slot.entry.mark.status == Some(status))
+            .map(|slot| (slot.entry.item.kind, slot.entry.item.id))
+    }
+
     pub(crate) fn set_status(&mut self, item: &CatalogItem, section: Section, status: Option<ListStatus>) {
         self.update(item, section, |mark| mark.status = status);
     }
@@ -154,6 +162,17 @@ mod tests {
         let changed = library.mark_watching_if_unset(&movie(1), Section::Movies);
 
         assert!(!changed);
+    }
+
+    #[test]
+    fn status_keys_lists_only_that_status() {
+        let mut library = Library::default();
+        library.set_status(&movie(1), Section::Movies, Some(ListStatus::Completed));
+        library.set_status(&movie(2), Section::Movies, Some(ListStatus::Watching));
+
+        let keys: Vec<_> = library.status_keys(ListStatus::Completed).collect();
+
+        assert_eq!(keys, vec![(MediaKind::Movie, TmdbId::new(1))]);
     }
 
     #[test]

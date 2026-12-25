@@ -136,6 +136,20 @@ impl Services {
         self.home_needs_refresh = true;
     }
 
+    /// Whether "exclude watched" hides this title: playback started or marked completed.
+    #[must_use]
+    pub(crate) fn is_hidden_watched(&self, kind: MediaKind, id: TmdbId) -> bool {
+        self.is_watched(kind, id) || self.library.mark(kind, id).status == Some(ListStatus::Completed)
+    }
+
+    /// Titles hidden by "exclude watched": started playback or marked completed.
+    #[must_use]
+    pub(crate) fn watched_snapshot(&self) -> HashSet<(MediaKind, TmdbId)> {
+        let mut keys = self.watched.clone();
+        keys.extend(self.library.status_keys(ListStatus::Completed));
+        keys
+    }
+
     #[must_use]
     pub(crate) fn library_mark(&self, kind: MediaKind, id: TmdbId) -> LibraryMark {
         self.library.mark(kind, id)

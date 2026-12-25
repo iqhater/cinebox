@@ -34,6 +34,7 @@ pub(crate) struct ListRequest<'a> {
     /// Kind for results without `media_type`.
     pub(crate) kind: Option<MediaKind>,
     pub(crate) exclude_language: Option<&'a str>,
+    pub(crate) exclude_countries: &'a [&'static str],
 }
 
 pub(crate) fn page_bounds(
@@ -81,19 +82,32 @@ pub(crate) async fn fetch_list(
     })
     .await?;
 
-    let raw: Vec<CatalogListItem> = parsed
-        .results
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|item| {
-            request.exclude_language.is_none() || item.original_language.as_deref() != request.exclude_language
-        })
-        .collect();
+    let raw: Vec<CatalogListItem> =
+        parsed.results.unwrap_or_default().into_iter().filter(|item| matches_filters(item, request)).collect();
 
     let items = catalog_items_from(raw, request.kind, MAX_ROW_ITEMS);
     let (page, total_pages) = page_bounds(page, parsed.page, parsed.total_pages, items.len());
 
     Ok(CatalogPage { items, page, total_pages })
+}
+
+/// Filters TMDB cannot express in the request: excluded languages and excluded origin countries.
+fn matches_filters(item: &CatalogListItem, request: &ListRequest<'_>) -> bool {
+    let language_ok =
+        request.exclude_language.is_none() || item.original_language.as_deref() != request.exclude_language;
+    if !language_ok {
+        return false;
+    }
+
+    if request.exclude_countries.is_empty() {
+        return true;
+    }
+
+    let origins = item.origin_country.as_deref().unwrap_or(&[]);
+
+    !origins
+        .iter()
+        .any(|origin| request.exclude_countries.iter().any(|excluded| (*excluded).eq_ignore_ascii_case(origin)))
 }
 
 async fn fetch_row(net: &NetConfig, api: &Api, language: Option<&str>, id: HomeRowId, today: Date) -> HomeRow {
@@ -155,5 +169,49 @@ mod tests {
         assert_eq!(page_bounds(1, None, Some(0), 20), (1, 2));
         assert_eq!(page_bounds(3, None, None, 4), (3, 3));
         assert_eq!(page_bounds(1, None, None, 20), (1, 2));
+    }
+
+    fn request<'a>(exclude_language: Option<&'a str>, exclude_countries: &'a [&'static str]) -> ListRequest<'a> {
+        ListRequest { path: "discover/tv", params: &[], kind: Some(MediaKind::Tv), exclude_language, exclude_countries }
+    }
+
+    fn item(language: Option<&str>, countries: &[&str]) -> CatalogListItem {
+        CatalogListItem {
+            original_language: language.map(str::to_owned),
+            origin_country: Some(countries.iter().map(|code| (*code).to_owned()).collect()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn excludes_titles_in_excluded_language() {
+        let request = request(Some("ja"), &[]);
+
+        assert!(!matches_filters(&item(Some("ja"), &["JP"]), &request));
+        assert!(matches_filters(&item(Some("en"), &["US"]), &request));
+    }
+
+    #[test]
+    fn excludes_titles_from_excluded_countries() {
+        let request = request(None, &["US"]);
+
+        assert!(!matches_filters(&item(Some("en"), &["US", "GB"]), &request));
+        assert!(matches_filters(&item(Some("ko"), &["KR"]), &request));
+    }
+
+    #[test]
+    fn keeps_titles_without_origin_country() {
+        let request = request(None, &["US"]);
+        let mut raw = item(Some("en"), &[]);
+        raw.origin_country = None;
+
+        assert!(matches_filters(&raw, &request));
+    }
+
+    #[test]
+    fn country_exclusion_ignores_case() {
+        let request = request(None, &["us"]);
+
+        assert!(!matches_filters(&item(Some("en"), &["US"]), &request));
     }
 }

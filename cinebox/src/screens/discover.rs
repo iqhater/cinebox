@@ -1,7 +1,9 @@
-//! Discover: a TMDB `discover` grid scoped to one section, with genre, decade, rating, and sort filters.
+//! Discover: a TMDB `discover` grid scoped to one section, with genre, country, decade, rating, and sort filters.
+
+mod countries;
 
 use cinebox_core::{MediaKind, Section, UiLanguage};
-use cinebox_tmdb::{Date, DiscoverQuery, DiscoverSort, genres_for};
+use cinebox_tmdb::{Date, DiscoverQuery, DiscoverSort, genres_for, tv_status};
 use egui::{Align, Color32, Layout, Rect, RichText, Sense, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
 use egui_material_icons::icons::{ICON_CLOSE, ICON_REFRESH, ICON_TUNE};
 use rust_i18n::t;
@@ -18,7 +20,7 @@ use crate::widgets::combo::Choices;
 use crate::widgets::drawer::Overlay;
 use crate::widgets::heading;
 use crate::widgets::text;
-use crate::widgets::{self, chips, combo, scroll};
+use crate::widgets::{self, chips, combo, multiselect, scroll};
 
 pub(super) const FILTERS_BTN_W: f32 = 152.0;
 const RATINGS: [u8; 3] = [6, 7, 8];
@@ -52,6 +54,19 @@ impl Decade {
     }
 }
 
+/// Whether the selected countries are shown or filtered out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum CountryMode {
+    #[default]
+    Include,
+    Exclude,
+}
+
+/// "Completed series only" only applies to series and anime series.
+fn supports_completed(section: Section, kind: MediaKind) -> bool {
+    kind == MediaKind::Tv && matches!(section, Section::Tv | Section::Anime)
+}
+
 /// User-chosen filters. Section scoping (animation, anime language) is added by [`Self::query`].
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct DiscoverFilters {
@@ -59,12 +74,26 @@ pub(crate) struct DiscoverFilters {
     pub genres: Vec<u32>,
     pub decade: Option<Decade>,
     pub min_vote: Option<u8>,
+    pub countries: Vec<&'static str>,
+    pub country_mode: CountryMode,
+    pub completed_only: bool,
+    pub hide_watched: bool,
     pub sort: DiscoverSort,
 }
 
 impl DiscoverFilters {
     pub(crate) fn new(kind: MediaKind) -> Self {
-        Self { kind, genres: Vec::new(), decade: None, min_vote: None, sort: DiscoverSort::Popular }
+        Self {
+            kind,
+            genres: Vec::new(),
+            decade: None,
+            min_vote: None,
+            countries: Vec::new(),
+            country_mode: CountryMode::Include,
+            completed_only: false,
+            hide_watched: false,
+            sort: DiscoverSort::Popular,
+        }
     }
 
     pub(crate) fn with_genre(kind: MediaKind, genre: u32) -> Self {
@@ -85,6 +114,19 @@ impl DiscoverFilters {
             query.vote_count_min = Some(RATING_FILTER_MIN_VOTES);
         }
 
+        match self.country_mode {
+            CountryMode::Include => query.origin_countries.extend(self.countries.iter().copied()),
+            CountryMode::Exclude => {
+                let others = countries::ALL_TMDB.iter().copied().filter(|code| !self.countries.contains(code));
+                query.origin_countries.extend(others);
+                query.exclude_origin_countries.extend(self.countries.iter().copied());
+            }
+        }
+
+        if self.completed_only && supports_completed(section, self.kind) {
+            query.tv_status = Some(tv_status::ENDED);
+        }
+
         query
     }
 
@@ -94,6 +136,9 @@ impl DiscoverFilters {
             + usize::from(!self.genres.is_empty())
             + usize::from(self.decade.is_some())
             + usize::from(self.min_vote.is_some())
+            + usize::from(!self.countries.is_empty())
+            + usize::from(self.completed_only && supports_completed(section, self.kind))
+            + usize::from(self.hide_watched)
     }
 
     /// Back to the panel's defaults, keeping the chosen sort.
@@ -104,21 +149,18 @@ impl DiscoverFilters {
     }
 
     /// Drop choices the current kind cannot use (TV genres differ; TV has no box office).
-    fn fit_kind(&mut self) {
+    fn fit_kind(&mut self, section: Section) {
         let offered = genres_for(self.kind);
         self.genres.retain(|genre| offered.contains(genre));
 
         if !DiscoverSort::available(self.kind).contains(&self.sort) {
             self.sort = DiscoverSort::Popular;
         }
-    }
-}
 
-/// Visual-only state for the "Additional" rows, until TMDB queries carry them.
-#[derive(Default)]
-struct DrawerStubs {
-    completed_only: bool,
-    hide_watched: bool,
+        if !supports_completed(section, self.kind) {
+            self.completed_only = false;
+        }
+    }
 }
 
 pub(crate) struct DiscoverScreen {
@@ -126,7 +168,6 @@ pub(crate) struct DiscoverScreen {
     filters: DiscoverFilters,
     grid: PagedGrid,
     drawer: Overlay,
-    stubs: DrawerStubs,
     lang: Option<UiLanguage>,
     is_scroll_reset: bool,
 }
@@ -138,7 +179,6 @@ impl Default for DiscoverScreen {
             filters: DiscoverFilters::new(MediaKind::Movie),
             grid: PagedGrid::default(),
             drawer: Overlay::default(),
-            stubs: DrawerStubs::default(),
             lang: None,
             is_scroll_reset: false,
         }
@@ -151,7 +191,6 @@ impl DiscoverScreen {
         self.filters = filters;
         self.grid.reset();
         self.drawer.snap_shut();
-        self.stubs = DrawerStubs::default();
         self.is_scroll_reset = true;
     }
 
@@ -184,6 +223,10 @@ impl DiscoverScreen {
         }
 
         self.lang = Some(lang);
+        if self.filters.hide_watched {
+            self.grid.items.retain(|item| !svc.is_hidden_watched(item.kind, item.id));
+        }
+
         let before = self.filters.clone();
         let filters = &mut self.filters;
 
@@ -199,7 +242,7 @@ impl DiscoverScreen {
         let mut close_requested = false;
 
         overlay.paint(ui, theme, "cinebox-discover-filters", |ui, theme| {
-            close_requested = filters_drawer(ui, section, &mut self.filters, &mut self.stubs, theme);
+            close_requested = filters_drawer(ui, section, &mut self.filters, theme);
         });
 
         self.drawer = overlay;
@@ -208,7 +251,7 @@ impl DiscoverScreen {
         }
 
         if self.filters != before {
-            self.filters.fit_kind();
+            self.filters.fit_kind(section);
             self.grid.reset();
             self.is_scroll_reset = true;
             return out.action;
@@ -217,7 +260,8 @@ impl DiscoverScreen {
         if out.is_page_wanted {
             let tmdb = svc.tmdb_ctx();
             let query = self.filters.query(section);
-            self.grid.request(move |page| jobs::load_discover_page(tmdb, query, page));
+            let watched = self.filters.hide_watched.then(|| svc.watched_snapshot());
+            self.grid.request(move |page| jobs::load_discover_page(tmdb, query, page, watched));
         }
 
         out.action
@@ -387,13 +431,7 @@ pub(super) fn sort_combo(ui: &mut Ui, theme: &Theme, sort: &mut DiscoverSort, ki
     changed
 }
 
-fn filters_drawer(
-    ui: &mut Ui,
-    section: Section,
-    filters: &mut DiscoverFilters,
-    stubs: &mut DrawerStubs,
-    theme: &Theme,
-) -> bool {
+fn filters_drawer(ui: &mut Ui, section: Section, filters: &mut DiscoverFilters, theme: &Theme) -> bool {
     let is_compact = platform::compact(ui.ctx()).is_some();
     let control_h = if is_compact { button::TOUCH_H } else { combo::HEIGHT };
     let mut close = false;
@@ -460,14 +498,57 @@ fn filters_drawer(
         });
 
         section_divider(ui, theme);
+        section_label(ui, theme, t!("discover.country").as_ref());
+        country_filter(ui, theme, filters);
+
+        section_divider(ui, theme);
         section_label(ui, theme, t!("discover.additional").as_ref());
-        let completed = t!("discover.only_completed");
-        stub_toggle_row(ui, theme, completed.as_ref(), &mut stubs.completed_only);
+        if supports_completed(section, filters.kind) {
+            let completed = t!("discover.only_completed");
+            toggle_row(ui, theme, completed.as_ref(), &mut filters.completed_only);
+        }
         let watched = t!("discover.hide_watched");
-        stub_toggle_row(ui, theme, watched.as_ref(), &mut stubs.hide_watched);
+        toggle_row(ui, theme, watched.as_ref(), &mut filters.hide_watched);
     });
 
     close
+}
+
+fn country_filter(ui: &mut Ui, theme: &Theme, filters: &mut DiscoverFilters) {
+    let modes = [CountryMode::Include, CountryMode::Exclude];
+    chips::pill_single_row(ui, theme, &mut filters.country_mode, &modes, |mode| match mode {
+        CountryMode::Include => t!("discover.country_include"),
+        CountryMode::Exclude => t!("discover.country_exclude"),
+    });
+
+    ui.add_space(2.0);
+    let mut options = countries::ALL.to_vec();
+    options.sort_by_cached_key(|&code| crate::i18n::country_name(code));
+    let choices = Choices { options: &options, label: |code| crate::i18n::country_name(code) };
+    let any = t!("discover.all_countries");
+    let closed = multiselect::Closed { id: "discover-country", any_label: Some(any.as_ref()) };
+    multiselect::show(ui, theme, closed, &mut filters.countries, choices);
+
+    if !filters.countries.is_empty() {
+        ui.add_space(2.0);
+        selected_country_chips(ui, theme, &mut filters.countries);
+    }
+}
+
+fn selected_country_chips(ui: &mut Ui, theme: &Theme, countries: &mut Vec<&'static str>) {
+    let mut remove = None;
+    chips::row(ui, |ui| {
+        for &code in countries.iter() {
+            let name = crate::i18n::country_name(code);
+            if removable_chip(ui, theme, &name) {
+                remove = Some(code);
+            }
+        }
+    });
+
+    if let Some(code) = remove {
+        countries.retain(|item| *item != code);
+    }
 }
 
 fn section_label(ui: &mut Ui, theme: &Theme, label: &str) {
@@ -481,8 +562,8 @@ fn section_divider(ui: &mut Ui, theme: &Theme) {
     ui.add_space(14.0);
 }
 
-/// Visual stub for a drawer toggle whose query support is not wired yet.
-fn stub_toggle_row(ui: &mut Ui, theme: &Theme, label: &str, value: &mut bool) {
+/// Switch row in the filter drawer.
+fn toggle_row(ui: &mut Ui, theme: &Theme, label: &str, value: &mut bool) {
     let row_h = 32.0;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::hover());
     let response = button::pointing(ui.interact(rect, ui.id().with(("discover-toggle", label)), Sense::click()));
@@ -543,7 +624,7 @@ mod tests {
             let mut filters = DiscoverFilters::with_genre(MediaKind::Movie, genre::THRILLER);
             filters.kind = MediaKind::Tv;
 
-            filters.fit_kind();
+            filters.fit_kind(Section::Tv);
 
             assert_eq!(filters.genres, [] as [u32; 0]);
         }
@@ -554,9 +635,32 @@ mod tests {
             filters.sort = DiscoverSort::Revenue;
             filters.kind = MediaKind::Tv;
 
-            filters.fit_kind();
+            filters.fit_kind(Section::Tv);
 
             assert_eq!(filters.sort, DiscoverSort::Popular);
+        }
+
+        #[test]
+        fn drops_completed_only_where_series_are_not_supported() {
+            let mut filters = DiscoverFilters::new(MediaKind::Tv);
+            filters.completed_only = true;
+
+            filters.fit_kind(Section::Anime);
+            assert!(filters.completed_only);
+
+            filters.fit_kind(Section::Cartoons);
+            assert!(!filters.completed_only);
+        }
+
+        #[test]
+        fn drops_completed_only_for_anime_films() {
+            let mut filters = DiscoverFilters::new(MediaKind::Tv);
+            filters.completed_only = true;
+            filters.kind = MediaKind::Movie;
+
+            filters.fit_kind(Section::Anime);
+
+            assert!(!filters.completed_only);
         }
     }
 
@@ -588,6 +692,31 @@ mod tests {
 
             assert_eq!(filters.filter_count(Section::Movies), 0);
         }
+
+        #[test]
+        fn counts_countries_as_one_block() {
+            let mut filters = DiscoverFilters::new(MediaKind::Movie);
+            filters.countries = vec!["US", "GB"];
+
+            assert_eq!(filters.filter_count(Section::Movies), 1);
+        }
+
+        #[test]
+        fn counts_additional_toggles() {
+            let mut filters = DiscoverFilters::new(MediaKind::Tv);
+            filters.completed_only = true;
+            filters.hide_watched = true;
+
+            assert_eq!(filters.filter_count(Section::Tv), 2);
+        }
+
+        #[test]
+        fn ignores_completed_only_outside_series() {
+            let mut filters = DiscoverFilters::new(MediaKind::Movie);
+            filters.completed_only = true;
+
+            assert_eq!(filters.filter_count(Section::Movies), 0);
+        }
     }
 
     mod reset_filters {
@@ -600,6 +729,10 @@ mod tests {
             filters.genres = vec![genre::COMEDY];
             filters.decade = Some(Decade::From(2010));
             filters.min_vote = Some(8);
+            filters.countries = vec!["US", "GB"];
+            filters.country_mode = CountryMode::Exclude;
+            filters.completed_only = true;
+            filters.hide_watched = true;
             filters.sort = DiscoverSort::Newest;
 
             filters.reset_filters(Section::Cartoons);
@@ -640,6 +773,51 @@ mod tests {
             let query = filters.query(Section::Movies);
 
             assert_eq!(query.vote_count_min, Some(RATING_FILTER_MIN_VOTES));
+        }
+
+        #[test]
+        fn include_mode_sends_selected_countries() {
+            let mut filters = DiscoverFilters::new(MediaKind::Movie);
+            filters.countries = vec!["US", "GB"];
+
+            let query = filters.query(Section::Movies);
+
+            assert_eq!(query.origin_countries, vec!["US", "GB"]);
+            assert_eq!(query.exclude_origin_countries, [] as [&str; 0]);
+        }
+
+        #[test]
+        fn exclude_mode_sends_every_other_country() {
+            let mut filters = DiscoverFilters::new(MediaKind::Tv);
+            filters.countries = vec!["US"];
+            filters.country_mode = CountryMode::Exclude;
+
+            let query = filters.query(Section::Tv);
+
+            assert_eq!(query.origin_countries.len(), countries::ALL_TMDB.len() - 1);
+            assert!(query.origin_countries.contains(&"GB"));
+            assert!(!query.origin_countries.contains(&"US"));
+            assert_eq!(query.exclude_origin_countries, vec!["US"]);
+        }
+
+        #[test]
+        fn completed_only_sets_ended_status_for_series() {
+            let mut filters = DiscoverFilters::new(MediaKind::Tv);
+            filters.completed_only = true;
+
+            let query = filters.query(Section::Tv);
+
+            assert_eq!(query.tv_status, Some(tv_status::ENDED));
+        }
+
+        #[test]
+        fn completed_only_is_ignored_outside_series() {
+            let mut filters = DiscoverFilters::new(MediaKind::Movie);
+            filters.completed_only = true;
+
+            let query = filters.query(Section::Movies);
+
+            assert_eq!(query.tv_status, None);
         }
     }
 }

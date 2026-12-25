@@ -10,6 +10,13 @@ use super::combo;
 use crate::theme::Theme;
 use crate::widgets::focus;
 
+/// The closed box: its state's id and the text shown while nothing is selected.
+#[derive(Clone, Copy)]
+pub(crate) struct Closed<'a> {
+    pub id: &'a str,
+    pub any_label: Option<&'a str>,
+}
+
 pub(crate) fn show_with<T: Copy + PartialEq>(
     ui: &mut Ui,
     theme: &Theme,
@@ -17,10 +24,22 @@ pub(crate) fn show_with<T: Copy + PartialEq>(
     selected: &mut Vec<T>,
     choices: combo::Choices<'_, T, impl Fn(T) -> String>,
 ) -> bool {
+    show(ui, theme, Closed { id, any_label: None }, selected, choices)
+}
+
+pub(crate) fn show<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    theme: &Theme,
+    state: Closed<'_>,
+    selected: &mut Vec<T>,
+    choices: combo::Choices<'_, T, impl Fn(T) -> String>,
+) -> bool {
+    let Closed { id, any_label } = state;
     let combo::Choices { options, label } = choices;
     let mut changed = false;
     let width = ui.available_width();
-    let closed_text = closed_label(selected, &label);
+    let any_label = any_label.map_or_else(|| t!("filter.any").into_owned(), str::to_owned);
+    let closed_text = closed_label(selected, &label, &any_label);
     let selected_text = RichText::new(closed_text).color(theme.label);
 
     ui.scope(|ui| {
@@ -61,9 +80,9 @@ pub(crate) fn show_with<T: Copy + PartialEq>(
     changed
 }
 
-fn closed_label<T: Copy>(selected: &[T], label: &impl Fn(T) -> String) -> String {
+fn closed_label<T: Copy>(selected: &[T], label: &impl Fn(T) -> String, any_label: &str) -> String {
     if selected.is_empty() {
-        return t!("filter.any").into_owned();
+        return any_label.to_owned();
     }
 
     if let [only] = selected {
