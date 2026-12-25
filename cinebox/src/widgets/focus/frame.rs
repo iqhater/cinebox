@@ -9,7 +9,15 @@ use crate::theme::Theme;
 /// should be, using what the previous frame registered.
 pub(crate) fn begin_frame(ctx: &Context, raw_input: &mut RawInput) {
     let is_placing = keyboard::switch(ctx, raw_input);
+    let was_editing = ctx.text_edit_focused();
+    let focused_before_input = ctx.memory(egui::Memory::focused);
     if !directional(ctx) {
+        // Widgets still ask where the focus was when Back arrived, e.g. a search
+        // field on a phone, while the rest of the D-pad state stays untouched.
+        with_state(ctx, |state| {
+            state.was_editing = was_editing;
+            state.focused_before_input = focused_before_input;
+        });
         return;
     }
 
@@ -22,8 +30,8 @@ pub(crate) fn begin_frame(ctx: &Context, raw_input: &mut RawInput) {
         had_modal: last.had_modal,
         outer_focus: last.outer_focus.clone(),
         last_allowed: last.last_allowed,
-        was_editing: ctx.text_edit_focused(),
-        focused_before_input: ctx.memory(egui::Memory::focused),
+        was_editing,
+        focused_before_input,
         revealed: last.revealed.filter(|_| !is_resized),
         vanished: vanished_stop(ctx, &last),
         screen: Some(screen),

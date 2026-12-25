@@ -50,6 +50,7 @@ public final class TextInputView extends View {
     }
 
     public void start(TextPurpose purpose, TextAction action, FieldText field) {
+        boolean isSwitchingFields = isEditing && hasFocus();
         this.purpose = purpose;
         this.action = action;
         isEditing = true;
@@ -60,8 +61,15 @@ public final class TextInputView extends View {
         // for a focused editor when the window gains focus.
         setFocusable(true);
         setFocusableInTouchMode(true);
-        requestFocus();
-        inputMethods.restartInput(this);
+        if (!hasFocus()) {
+            requestFocus();
+        }
+        // Restarting input is only for a field switched to while typing: after a
+        // stop the view gains a fresh input connection by itself, and an extra
+        // restart makes some TV keyboards close the one being opened.
+        if (isSwitchingFields) {
+            inputMethods.restartInput(this);
+        }
         inputMethods.showSoftInput(this, 0);
     }
 
