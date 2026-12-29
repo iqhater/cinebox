@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Error toasts fade out and disappear on their own without waiting for a mouse move or key press.
 - Switching to another episode or file in the player now saves its progress within the first seconds instead of skipping the first ten seconds.
 - The Torrents screen now picks up a parser configured after the "parser needed" error instead of staying on it, and reopening a title refreshes its year and runtime.
+- The TMDB proxy no longer passes a 401 or 429 that one client key earned to other clients waiting on the same request; each key gets its own answer.
 
 ## [0.15.1] - 2026-12-29
 
