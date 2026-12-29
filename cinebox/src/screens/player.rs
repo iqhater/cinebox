@@ -1193,6 +1193,9 @@ impl PlayerScreen {
         self.taps = input::Taps::default();
         self.seek_mark = None;
 
+        // Stop whatever is playing first: a load that fails afterwards must not leave the old file running.
+        stop_player(svc);
+
         let can_skip_preload = spec.source.is_youtube() || !streaming::wait_preload_enabled(&svc.settings);
 
         if can_skip_preload {
@@ -1200,8 +1203,6 @@ impl PlayerScreen {
             self.load_current(svc);
             return;
         }
-
-        stop_player(svc);
 
         let (path, file_id, resume_bytes, hash_owned) = {
             let files = spec.source.files();
@@ -1739,11 +1740,155 @@ fn stream_error(error: streaming::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use super::*;
+
+    /// Records the calls `begin_load` makes to the player.
+    #[derive(Debug, Default)]
+    struct FakePlayer {
+        calls: Mutex<Vec<&'static str>>,
+        fail_load: bool,
+    }
+
+    impl FakePlayer {
+        fn log(&self, call: &'static str) {
+            if let Ok(mut calls) = self.calls.lock() {
+                calls.push(call);
+            }
+        }
+
+        fn calls(&self) -> Vec<&'static str> {
+            self.calls.lock().map(|calls| calls.clone()).unwrap_or_default()
+        }
+    }
+
+    impl Player for FakePlayer {
+        fn output(&self) -> VideoOutput {
+            VideoOutput::Underlay
+        }
+
+        fn features(&self) -> cinebox_player::Features {
+            cinebox_player::Features::ALL
+        }
+
+        fn on_change(&self, _wake: Box<dyn Fn() + Send + Sync>) {}
+
+        fn load(&self, _media: &Media<'_>) -> Result<(), cinebox_player::Error> {
+            self.log("load");
+            if self.fail_load {
+                return Err(cinebox_player::Error::platform("refused"));
+            }
+
+            Ok(())
+        }
+
+        fn stop(&self) {
+            self.log("stop");
+        }
+
+        fn set_paused(&self, _paused: bool) -> Result<(), cinebox_player::Error> {
+            Ok(())
+        }
+
+        fn seek_by(&self, _seconds: f64) -> Result<(), cinebox_player::Error> {
+            Ok(())
+        }
+
+        fn seek_to(&self, _seconds: f64) -> Result<(), cinebox_player::Error> {
+            Ok(())
+        }
+
+        fn set_scale(&self, _scale: VideoScale) -> Result<(), cinebox_player::Error> {
+            Ok(())
+        }
+
+        fn set_speed(&self, _speed: f64) -> Result<(), cinebox_player::Error> {
+            Ok(())
+        }
+
+        fn set_volume(&self, _volume: f64) -> Result<(), cinebox_player::Error> {
+            Ok(())
+        }
+
+        fn set_muted(&self, _muted: bool) -> Result<(), cinebox_player::Error> {
+            Ok(())
+        }
+
+        fn select_audio(&self, _id: i64) -> Result<(), cinebox_player::Error> {
+            Ok(())
+        }
+
+        fn select_subtitle(&self, _id: Option<i64>) -> Result<(), cinebox_player::Error> {
+            Ok(())
+        }
+
+        fn set_subtitle_scale(&self, _scale: f64) -> Result<(), cinebox_player::Error> {
+            Ok(())
+        }
+
+        fn set_subtitle_delay(&self, _seconds: f64) -> Result<(), cinebox_player::Error> {
+            Ok(())
+        }
+
+        fn tracks(&self) -> Vec<Track> {
+            Vec::new()
+        }
+
+        fn snapshot(&self) -> cinebox_player::Snapshot {
+            cinebox_player::Snapshot::default()
+        }
+
+        fn video_decoder(&self) -> Option<cinebox_player::VideoDecoder> {
+            None
+        }
+    }
+
+    fn test_screen(player: &Arc<FakePlayer>) -> Result<(PlayerScreen, Services), cinebox_core::StoreError> {
+        let store = db_block_on(cinebox_core::Store::memory())?;
+        let mut svc = Services::test_with_db(Arc::new(store));
+        svc.player = Some(player.clone());
+
+        Ok((PlayerScreen::default(), svc))
+    }
+
+    fn state_error(screen: &PlayerScreen) -> Option<String> {
+        match &screen.phase {
+            Some(PlayerPhase::Playing(state)) => state.error.clone(),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_failed_torrent_load_stops_the_file_that_was_playing() -> Result<(), cinebox_core::StoreError> {
+        let player = Arc::new(FakePlayer::default());
+        let (mut screen, mut svc) = test_screen(&player)?;
+        svc.settings.torrserver.url = String::new();
+        let ctx = egui::Context::default();
+
+        screen.begin_load(&mut svc, &ctx, spec(0, 3));
+
+        assert_eq!(player.calls(), ["stop"], "the old file must stop before the file link is resolved");
+        assert!(state_error(&screen).is_some(), "the load failure is shown in the player");
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_refused_player_load_stops_the_file_that_was_playing() -> Result<(), cinebox_core::StoreError> {
+        let player = Arc::new(FakePlayer { fail_load: true, ..FakePlayer::default() });
+        let (mut screen, mut svc) = test_screen(&player)?;
+        let ctx = egui::Context::default();
+
+        screen.begin_load(&mut svc, &ctx, youtube_spec());
+
+        assert_eq!(player.calls(), ["stop", "load"], "the old file must stop before the player is asked to load");
+        assert!(state_error(&screen).is_some(), "the load failure is shown in the player");
+
+        Ok(())
+    }
 
     /// `Bind::request` spawns onto `egui_async`'s own runtime, independent of
     /// the UI ever polling it again, so dropping the `Bind` alone does not
