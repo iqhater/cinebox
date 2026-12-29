@@ -337,6 +337,13 @@ fn open_settings_store() -> (Option<SettingsStore>, Settings, Option<String>) {
             return (None, Settings::default(), Some(error.to_string()));
         }
     };
+
+    let (settings, load_error) = read_settings(&store);
+
+    (Some(store), settings, load_error)
+}
+
+fn read_settings(store: &SettingsStore) -> (Settings, Option<String>) {
     match store.load() {
         Ok(settings) => {
             info!(path = %store.path().display(), "settings loaded");
@@ -345,11 +352,15 @@ fn open_settings_store() -> (Option<SettingsStore>, Settings, Option<String>) {
                     warn!(%error, "could not write default settings");
                 }
             }
-            (Some(store), settings, None)
+            (settings, None)
         }
         Err(error) => {
             error!(%error, "failed to load settings");
-            (Some(store), Settings::default(), Some(error.to_string()))
+            match store.keep_unreadable_aside() {
+                Ok(backup) => warn!(path = %backup.display(), "unreadable settings kept aside"),
+                Err(backup_error) => warn!(%backup_error, "could not keep unreadable settings aside"),
+            }
+            (Settings::default(), Some(error.to_string()))
         }
     }
 }
@@ -359,6 +370,29 @@ mod tests {
     use cinebox_core::SecretString;
 
     use super::*;
+
+    #[test]
+    fn unreadable_settings_are_kept_aside_before_defaults_replace_them() -> Result<(), Box<dyn std::error::Error>> {
+        let path = std::env::temp_dir().join(format!("cinebox-settings-kept-{}.json", std::process::id()));
+        let store = SettingsStore::from_path(path.clone());
+        std::fs::write(&path, "{ not json")?;
+
+        let (settings, error) = read_settings(&store);
+
+        assert_eq!(settings, Settings::default());
+        assert!(error.is_some());
+        assert!(!path.exists(), "the unreadable file is moved aside");
+        let backup = store.backup_path();
+        assert_eq!(std::fs::read_to_string(&backup)?, "{ not json");
+
+        store.save(&settings)?;
+        assert!(path.exists(), "defaults save again after the unreadable file is kept");
+        assert_eq!(std::fs::read_to_string(&backup)?, "{ not json");
+
+        std::fs::remove_file(&path)?;
+        std::fs::remove_file(&backup)?;
+        Ok(())
+    }
 
     #[test]
     fn configured_install_skips_the_wizard() {
