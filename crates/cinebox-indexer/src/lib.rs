@@ -52,7 +52,12 @@ pub(crate) async fn send<F>(net: &NetConfig, build: F) -> Result<reqwest::Respon
 where
     F: Fn(&reqwest::Client) -> reqwest::RequestBuilder,
 {
-    cinebox_net::send_resilient(net, CONNECT_TIMEOUT, None, build).await.map_err(Error::Request)
+    cinebox_net::send_resilient(net, CONNECT_TIMEOUT, None, build).await.map_err(request_error)
+}
+
+/// A request failure without its URL: parser URLs carry the API key.
+pub(crate) fn request_error(error: reqwest::Error) -> Error {
+    Error::Request(error.without_url())
 }
 
 #[derive(Debug, Deserialize)]
@@ -91,7 +96,7 @@ async fn ping_jackett(base: &str, api_key: &str, net: &NetConfig) -> Result<Stri
         return Err(Error::Http(status.as_u16()));
     }
 
-    let parsed: JackettResults = response.json().await.map_err(Error::Request)?;
+    let parsed: JackettResults = response.json().await.map_err(request_error)?;
     let n = parsed.results.as_ref().map_or(0, Vec::len);
     Ok(format!("Jackett ok ({n} results for test query)"))
 }
@@ -108,7 +113,7 @@ async fn ping_prowlarr(base: &str, api_key: &str, net: &NetConfig) -> Result<Str
         return Err(Error::Http(status.as_u16()));
     }
 
-    let body = response.bytes().await.map_err(Error::Request)?;
+    let body = response.bytes().await.map_err(request_error)?;
     let parsed: ProwlarrStatus = serde_json::from_slice(&body).map_err(Error::BadJson)?;
 
     Ok(match parsed.version {

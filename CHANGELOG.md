@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Movie and TV pages no longer leave the description empty when TMDB has no overview in the interface language: the original or English translation is shown instead.
+- Jackett and Prowlarr failures no longer show the parser API key in their error details.
 
 ## [0.15.0] - 2026-12-25
 

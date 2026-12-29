@@ -10,7 +10,7 @@ use tracing::{info, warn};
 
 use crate::map::{Hit, hit_from_jackett, hit_from_prowlarr};
 use crate::query::{SearchQuery, search_text};
-use crate::{Error, send};
+use crate::{Error, request_error, send};
 
 #[derive(Debug, Deserialize)]
 struct JackettResults {
@@ -168,7 +168,7 @@ async fn jackett_get(
         return Err(Error::Http(status.as_u16()));
     }
 
-    response.json().await.map_err(Error::Request)
+    response.json().await.map_err(request_error)
 }
 
 async fn search_prowlarr(
@@ -232,7 +232,7 @@ async fn prowlarr_get(
         return Err(Error::Http(status.as_u16()));
     }
 
-    let body = response.bytes().await.map_err(Error::Request)?;
+    let body = response.bytes().await.map_err(request_error)?;
     serde_json::from_slice(&body).map_err(Error::BadJson)
 }
 
