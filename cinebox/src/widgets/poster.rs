@@ -395,7 +395,7 @@ fn icon_badge(ui: &Ui, theme: &Theme, badge: Badge, scale: f32) {
 
     let font = FontId::new(16.0 * scale, icon.font_family());
     let galley = ui.painter().layout_no_wrap(icon.codepoint.to_owned(), font, color);
-    let pos = Align2::CENTER_CENTER.anchor_size(center, galley.size()).min;
+    let pos = center - galley.mesh_bounds.center().to_vec2();
     ui.painter().galley(pos, galley, color);
 }
 
@@ -406,14 +406,9 @@ fn icon_badge(ui: &Ui, theme: &Theme, badge: Badge, scale: f32) {
 pub(crate) fn watched_badge(ui: &Ui, poster: Rect, theme: &Theme, scale: f32) {
     let radius = 13.0 * scale;
     let center = pos2(poster.center().x, poster.top() + radius + 8.0 * scale);
-    ui.painter().circle_filled(center, radius, theme.badge_bg);
+    let badge = Badge { center, radius, icon: ICON_PLAY_ARROW, color: theme.title };
 
-    let icon = ICON_PLAY_ARROW;
-    let font = FontId::new(16.0 * scale, icon.font_family());
-    let galley = ui.painter().layout_no_wrap(icon.codepoint.to_owned(), font, theme.title);
-
-    let pos = Align2::CENTER_CENTER.anchor_size(center, galley.size()).min;
-    ui.painter().galley(pos, galley, theme.title);
+    icon_badge(ui, theme, badge, scale);
 }
 
 fn vote_badge(ui: &Ui, poster: Rect, vote: f32, theme: &Theme, scale: f32) {
@@ -463,7 +458,7 @@ pub(crate) fn marked_image<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cinebox_core::TmdbId;
+    use cinebox_core::{ListStatus, TmdbId};
 
     fn item(kind: MediaKind, title: &str) -> CatalogItem {
         CatalogItem {
@@ -512,5 +507,47 @@ mod tests {
     #[test]
     fn card_scale_caps_beyond_ceiling() {
         assert_eq!(card_scale(1900.0), card_scale(4000.0));
+    }
+
+    #[test]
+    fn badge_icons_sit_in_the_middle_of_their_discs() {
+        let ctx = egui::Context::default();
+        crate::theme::fonts::install(&ctx, &platform::FontFiles::embedded());
+
+        // Fonts are added on the next pass.
+        let mut warmup = ctx.run_ui(egui::RawInput::default(), |_| {});
+        warmup.textures_delta.clear();
+
+        let theme = Theme::dark();
+        let poster = Rect::from_min_size(pos2(10.0, 20.0), vec2(140.0, 210.0));
+
+        for status in ListStatus::ALL {
+            let library = LibraryMark { status: Some(status), liked: false };
+            assert_badge_centered(&ctx, &theme, poster, TileMarks { watched: false, library }, &format!("{status:?}"));
+        }
+
+        let library = LibraryMark::default();
+        assert_badge_centered(&ctx, &theme, poster, TileMarks { watched: true, library }, "watched");
+    }
+
+    fn assert_badge_centered(ctx: &egui::Context, theme: &Theme, poster: Rect, marks: TileMarks, label: &str) {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            paint_marks(ui, poster, marks, theme, 1.0);
+        });
+        output.textures_delta.clear();
+
+        let mut disc = None;
+        let mut glyph = None;
+        for clipped in &output.shapes {
+            if let egui::Shape::Circle(circle) = &clipped.shape {
+                disc = Some(circle.center);
+            } else if let egui::Shape::Text(text) = &clipped.shape {
+                glyph = Some(text.visual_bounding_rect().center());
+            }
+        }
+
+        let disc = disc.expect("badge disc");
+        let glyph = glyph.expect("badge glyph");
+        assert!((glyph - disc).length() <= 0.01, "{label}: glyph center {glyph:?} must match disc center {disc:?}");
     }
 }
