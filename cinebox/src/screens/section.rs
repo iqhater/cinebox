@@ -107,6 +107,9 @@ impl SectionScreen {
 
 impl super::LiveTmdb for SectionScreen {
     fn forget_live(&mut self) {
+        for cache in self.caches.values_mut() {
+            cache.reset();
+        }
         self.caches.clear();
     }
 }

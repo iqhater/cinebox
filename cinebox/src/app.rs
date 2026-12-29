@@ -215,6 +215,10 @@ impl eframe::App for App {
         self.sync_tmdb();
         self.sync_torrserver(ctx);
 
+        if self.services.take_tmdb_reset() {
+            self.forget_live_tmdb();
+        }
+
         if self.services.take_home_refresh() {
             self.home.refresh();
         }

@@ -30,7 +30,10 @@ pub(super) struct PagedGrid {
 
 impl Default for PagedGrid {
     fn default() -> Self {
-        Self { items: Vec::new(), next_page: 1, has_more: true, is_loading: false, page: Bind::new(true) }
+        let mut page = Bind::new(true);
+        page.set_abort(true);
+
+        Self { items: Vec::new(), next_page: 1, has_more: true, is_loading: false, page }
     }
 }
 
@@ -69,6 +72,7 @@ impl PagedGrid {
     }
 
     pub(super) fn reset(&mut self) {
+        self.page.clear();
         *self = Self::default();
     }
 

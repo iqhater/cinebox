@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Clearing the TMDB cache in Settings now also drops the data screens still hold in memory and cancels loads still in flight, so pages fetch fresh data instead of showing the cleared cache.
+
 ## [0.15.2] - 2026-12-29
 
 ### Fixed
