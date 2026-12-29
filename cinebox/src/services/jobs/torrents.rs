@@ -497,6 +497,20 @@ mod tests {
     }
 
     #[test]
+    fn with_sync_an_unseen_older_server_position_keeps_the_further_local_one() -> Result<(), StoreError> {
+        let db = db_block_on(Store::memory())?;
+        let opened = opened(&db, 300.0)?;
+
+        let timecode = decorated(&db, opened, true);
+
+        assert!((timecode - 600.0).abs() < f64::EPSILON);
+        assert_eq!(db_block_on(db.get_watch_timeline(MOVIE))?, Some((600.0, 7200.0)));
+        assert_eq!(db_block_on(db.viewed_seen("aa"))?, vec![(1, 300.0)]);
+
+        Ok(())
+    }
+
+    #[test]
     fn without_sync_the_local_position_wins() -> Result<(), StoreError> {
         let db = db_block_on(Store::memory())?;
         let opened = opened(&db, 1200.0)?;

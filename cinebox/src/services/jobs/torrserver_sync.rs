@@ -14,7 +14,9 @@ use cinebox_core::{
 };
 use cinebox_indexer::{name_candidates, parse_title};
 use cinebox_tmdb::{SearchKind, SearchQuery, TitleMatch, fetch_title_matches};
-use cinebox_torrserver::{TorrCard, decode_data, is_foreign_timecode, parse_file_episode, stored_files, with_card};
+use cinebox_torrserver::{
+    TorrCard, decode_data, is_foreign_timecode, merge_timecode, parse_file_episode, stored_files, with_card,
+};
 use tracing::warn;
 
 use super::{JobError, TmdbCtx, TorrCtx, load_media};
@@ -45,7 +47,10 @@ pub(crate) struct SyncOutcome {
 struct Imported {
     key: WatchKey,
     file_index: i32,
+    /// What this device keeps locally: the server's, or the further local one when it never reported this file.
     time: f64,
+    /// The position the server holds, recorded as seen so an unchanged value is not imported again.
+    server_time: f64,
 }
 
 impl Imported {
@@ -191,7 +196,9 @@ impl<'a> SyncPass<'a> {
                 continue;
             };
 
-            imports.push(Imported { key, file_index: row.file_index, time: row.timecode });
+            let local = self.db.get_watch_timeline(key).await?.map(|(time, _)| time);
+            let time = merge_timecode(local, row.timecode, seen_here);
+            imports.push(Imported { key, file_index: row.file_index, time, server_time: row.timecode });
         }
 
         // The latest goes last, so it is the one a movie with several files keeps.
@@ -199,7 +206,7 @@ impl<'a> SyncPass<'a> {
 
         for import in &imports {
             self.db.import_watch_timeline(import.key, import.time).await?;
-            self.db.put_viewed_seen(&torrent.hash, import.file_index, import.time).await?;
+            self.db.put_viewed_seen(&torrent.hash, import.file_index, import.server_time).await?;
         }
 
         Ok(imports.last().copied())
@@ -428,6 +435,41 @@ mod tests {
         let key = watch_key(MediaKind::Tv, TmdbId::new(5), &files, 1, None);
 
         assert_eq!(key, Some(WatchKey { kind: MediaKind::Tv, id: TmdbId::new(5), season: Some(2), episode: Some(7) }));
+    }
+
+    #[test]
+    fn an_older_unseen_server_position_does_not_roll_back_local_progress() -> Result<(), JobError> {
+        let settings = Settings::default();
+        let torr = TorrCtx::from(&settings);
+        let tmdb = TmdbCtx::new(&settings, &KeylessRefusal::default());
+        let db = Arc::new(db_block_on(Store::memory())?);
+        let movie = WatchKey { kind: MediaKind::Movie, id: TmdbId::new(7), season: None, episode: None };
+        db_block_on(db.upsert_watch_timeline(movie, 600.0, 7200.0))?;
+
+        let torrent = ListedTorrent {
+            hash: String::from("aa"),
+            title: String::from("Movie"),
+            original_title: String::new(),
+            poster: String::new(),
+            category: String::from("movie"),
+            data: String::from(r#"{"movie":{"id":7}}"#),
+            timestamp: 0,
+            size_bytes: 10,
+            magnet: String::new(),
+            temporary: false,
+            file_stats: vec![FileStat { id: 1, path: String::from("movie.mkv"), length: 1 }],
+        };
+        let row = Viewed { hash: String::from("aa"), file_index: 1, timecode: 300.0, path: None };
+        let pass = SyncPass::new(&torr, &tmdb, &db);
+
+        let imported = db_block_on(pass.import_positions(&torrent, &[&row], MediaKind::Movie, TmdbId::new(7)))?;
+
+        let imported = imported.unwrap_or_else(|| panic!("the position is taken in"));
+        assert!((imported.time - 600.0).abs() < f64::EPSILON);
+        assert_eq!(db_block_on(db.get_watch_timeline(movie))?, Some((600.0, 7200.0)));
+        assert_eq!(db_block_on(db.viewed_seen("aa"))?, vec![(1, 300.0)]);
+
+        Ok(())
     }
 
     #[test]
