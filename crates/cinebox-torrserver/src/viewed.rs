@@ -74,14 +74,19 @@ pub fn is_foreign_timecode(server: f64, seen: Option<f64>) -> bool {
 }
 
 /// The position to resume a file at, seconds: the server's when another client moved it since this device
-/// last saw it, else the local one, else the server's.
+/// last saw it, else the local one, else the server's. A server position this device never reported may be older
+/// than the local one (it predates position tracking), so it never moves the local position backwards.
 #[must_use]
 pub fn merge_timecode(local: Option<f64>, server: f64, seen: Option<f64>) -> f64 {
-    if is_foreign_timecode(server, seen) {
-        return server;
+    if !is_foreign_timecode(server, seen) {
+        return local.unwrap_or(server);
     }
 
-    local.unwrap_or(server)
+    if seen.is_none() {
+        return local.map_or(server, |local| local.max(server));
+    }
+
+    server
 }
 
 /// `POST /viewed` with `action: set`. Server stores `timecode` only when `TrackTimecode` is on.
@@ -148,6 +153,12 @@ mod tests {
     fn a_position_never_seen_here_is_foreign() {
         assert!(is_foreign_timecode(42.0, None));
         assert!((merge_timecode(Some(10.0), 42.0, None) - 42.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_never_seen_server_position_does_not_move_local_progress_back() {
+        assert!((merge_timecode(Some(600.0), 300.0, None) - 600.0).abs() < f64::EPSILON);
+        assert!((merge_timecode(Some(600.0), 1200.0, None) - 1200.0).abs() < f64::EPSILON);
     }
 
     #[test]

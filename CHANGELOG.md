@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Switching to another episode or file in the player now saves its progress within the first seconds instead of skipping the first ten seconds.
 - The Torrents screen now picks up a parser configured after the "parser needed" error instead of staying on it, and reopening a title refreshes its year and runtime.
 - The TMDB proxy no longer passes a 401 or 429 that one client key earned to other clients waiting on the same request; each key gets its own answer.
+- An older TorrServer position the device never reported no longer rolls local progress backwards when Continue on other devices is on.
 
 ## [0.15.1] - 2026-12-29
 
