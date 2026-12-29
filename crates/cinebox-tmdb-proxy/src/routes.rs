@@ -205,7 +205,12 @@ async fn api(State(app): State<Arc<App>>, request: Request) -> Response {
     let fetch = {
         let app = Arc::clone(&app);
         let uri = parts.uri.clone();
-        move || async move { app.fetch_api(&uri, feedback).await }
+        move || {
+            let app = Arc::clone(&app);
+            let uri = uri.clone();
+            let feedback = feedback.clone();
+            async move { app.fetch_api(&uri, feedback).await }
+        }
     };
 
     let served = app.cache.get_or_fetch(key, mode, fetch).await;
@@ -231,7 +236,11 @@ async fn image(State(app): State<Arc<App>>, request: Request) -> Response {
     let fetch = {
         let app = Arc::clone(&app);
         let uri = parts.uri.clone();
-        move || async move { app.fetch_image(&uri).await }
+        move || {
+            let app = Arc::clone(&app);
+            let uri = uri.clone();
+            async move { app.fetch_image(&uri).await }
+        }
     };
 
     let served = app.cache.get_or_fetch(key, Mode::Cached, fetch).await;

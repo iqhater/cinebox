@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use http::HeaderValue;
+use http::{HeaderValue, StatusCode};
 use thiserror::Error;
 use tokio::sync::watch;
 
@@ -142,11 +142,12 @@ impl Cache {
         Ok(Self { inner: Arc::new(inner) })
     }
 
-    /// Serves `key` from memory, then disk, then `fetch`. `fetch` runs at most once, and may run in a background task
-    /// after this call returns, which is why it must be `'static`.
+    /// Serves `key` from memory, then disk, then `fetch`. `fetch` runs at most once per call and may run in a
+    /// background task after this call returns, which is why it must be `'static` and callable again: a waiter that
+    /// inherits a key-specific failure (401 or 429) sends its own request instead.
     pub(crate) async fn get_or_fetch<F, Fut>(&self, key: Key, mode: Mode, fetch: F) -> Result<Served, CacheError>
     where
-        F: FnOnce() -> Fut + Send + 'static,
+        F: Fn() -> Fut + Clone + Send + 'static,
         Fut: Future<Output = Fetched> + Send + 'static,
     {
         let served = match mode {
@@ -182,7 +183,7 @@ impl Cache {
 
     async fn serve_cached<F, Fut>(&self, key: Key, fetch: F) -> Result<Served, CacheError>
     where
-        F: FnOnce() -> Fut + Send + 'static,
+        F: Fn() -> Fut + Clone + Send + 'static,
         Fut: Future<Output = Fetched> + Send + 'static,
     {
         if let Some(payload) = self.find(key).await {
@@ -190,15 +191,20 @@ impl Cache {
                 Freshness::Fresh => return Ok(Served { status: CacheStatus::Hit, payload }),
                 Freshness::Stale => {
                     // At most one refresh per key: a refresh already in flight is joined, and none starts when busy.
-                    drop(self.join_flight(key, fetch));
+                    drop(self.join_flight(key, fetch.clone()));
                     return Ok(Served { status: CacheStatus::Stale, payload });
                 }
                 Freshness::Expired => {}
             }
         }
 
-        let flight = self.join_flight(key, fetch).ok_or(CacheError::Busy)?;
+        let (flight, is_leader) = self.join_flight(key, fetch.clone()).ok_or(CacheError::Busy)?;
         let entry = wait_for(flight).await?;
+
+        // A 401 or 429 belongs to the key that earned it: another client's key must send its own request.
+        if !is_leader && is_key_error(&entry) {
+            return Ok(self.revalidate(key, fetch).await);
+        }
 
         Ok(Served { status: CacheStatus::Miss, payload: Payload::Memory(entry) })
     }
@@ -236,15 +242,16 @@ impl Cache {
     }
 
     /// `None` when `max_in_flight` keys are already being fetched and none of them is `key`.
-    fn join_flight<F, Fut>(&self, key: Key, fetch: F) -> Option<Flight>
+    /// The flag is `true` when this caller started the fetch and `false` when it joined another one.
+    fn join_flight<F, Fut>(&self, key: Key, fetch: F) -> Option<(Flight, bool)>
     where
-        F: FnOnce() -> Fut + Send + 'static,
+        F: Fn() -> Fut + Send + 'static,
         Fut: Future<Output = Fetched> + Send + 'static,
     {
         let mut flights = self.inner.lock_flights();
 
         if let Some(flight) = flights.get(&key) {
-            return Some(flight.clone());
+            return Some((flight.clone(), false));
         }
 
         if flights.len() >= self.inner.max_in_flight {
@@ -257,12 +264,12 @@ impl Cache {
 
         tokio::spawn(self.clone().lead(key, fetch, sender));
 
-        Some(flight)
+        Some((flight, true))
     }
 
     async fn lead<F, Fut>(self, key: Key, fetch: F, sender: watch::Sender<Option<Arc<Entry>>>)
     where
-        F: FnOnce() -> Fut + Send + 'static,
+        F: Fn() -> Fut + Send + 'static,
         Fut: Future<Output = Fetched> + Send + 'static,
     {
         let _guard = FlightGuard { inner: Arc::clone(&self.inner), key };
@@ -348,6 +355,93 @@ async fn store_on_disk(disk: Arc<Disk>, key: Key, entry: Arc<Entry>) {
     disk.store(key, entry).await;
 }
 
+/// A refusal that belongs to the client key that earned it, not to the cached request path.
+fn is_key_error(entry: &Entry) -> bool {
+    matches!(entry.head().status(), StatusCode::UNAUTHORIZED | StatusCode::TOO_MANY_REQUESTS)
+}
+
 fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use bytes::Bytes;
+    use tokio::sync::Notify;
+
+    use super::*;
+
+    fn response(status: StatusCode) -> Entry {
+        Entry::new(status, HeaderValue::from_static("application/json"), Encoding::Identity, Bytes::from_static(b"{}"))
+    }
+
+    async fn test_cache() -> Cache {
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos());
+        let cache_dir = std::env::temp_dir().join(format!("cinebox-proxy-test-{nanos}"));
+        let config = CacheConfig {
+            cache_dir,
+            disk_budget_bytes: 1_000_000,
+            memory_budget_bytes: 1_000_000,
+            memory_max_entry_bytes: 100_000,
+            stale_if_error: Duration::from_secs(60),
+            max_in_flight: 8,
+        };
+
+        match Cache::open(config).await {
+            Ok(cache) => cache,
+            Err(error) => panic!("cache: {error}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_waiter_does_not_inherit_the_leaders_key_error() {
+        let cache = test_cache().await;
+        let key = Key::new(Route::Api, "movie/1", std::iter::empty());
+        let started = Arc::new(Notify::new());
+        let proceed = Arc::new(Notify::new());
+
+        let leader_fetch = {
+            let started = Arc::clone(&started);
+            let proceed = Arc::clone(&proceed);
+            move || {
+                let started = Arc::clone(&started);
+                let proceed = Arc::clone(&proceed);
+                async move {
+                    started.notify_one();
+                    proceed.notified().await;
+                    Fetched::Uncacheable(response(StatusCode::UNAUTHORIZED))
+                }
+            }
+        };
+        let leader_cache = cache.clone();
+        let leader = tokio::spawn(async move { leader_cache.get_or_fetch(key, Mode::Cached, leader_fetch).await });
+        started.notified().await;
+
+        let retries = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let waiter_fetch = {
+            let retries = Arc::clone(&retries);
+            move || {
+                let retries = Arc::clone(&retries);
+                async move {
+                    retries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Fetched::Cacheable { entry: response(StatusCode::OK), ttl: Duration::from_secs(60) }
+                }
+            }
+        };
+        let waiter_cache = cache.clone();
+        let waiter = tokio::spawn(async move { waiter_cache.get_or_fetch(key, Mode::Cached, waiter_fetch).await });
+        // Let the waiter get past the cache lookup and join the blocked leader's flight.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!waiter.is_finished(), "the waiter must wait on the leader's flight");
+        proceed.notify_one();
+
+        let leader = leader.await.unwrap_or_else(|error| panic!("leader task: {error}"));
+        let waiter = waiter.await.unwrap_or_else(|error| panic!("waiter task: {error}"));
+
+        let Ok(leader) = leader else { panic!("leader must get its own refusal") };
+        assert_eq!(leader.payload.head().status(), StatusCode::UNAUTHORIZED);
+        let Ok(waiter) = waiter else { panic!("the waiter must get its own answer") };
+        assert_eq!(waiter.payload.head().status(), StatusCode::OK, "the waiter fetched with its own key");
+        assert_eq!(retries.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
 }
