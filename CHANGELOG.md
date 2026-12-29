@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The title bar on TV, desktop and tablets now keeps its controls clear of the right and top system insets as well as the left, so search and window buttons no longer sit under a display cutout or overscan edge.
 - A TMDB image path of just `/` or only slashes is now treated as missing instead of a file path, so no broken image URL or cache entry is built from it.
 - The DoH resolver now also discards private IPv4 ranges and IPv6 unique-local addresses, so a sinkholed name is not used for a connection.
+- TMDB JSON and image responses are now capped at 16 MiB; a server that sends more is rejected instead of buffering the whole body.
 
 ## [0.15.2] - 2026-12-29
 

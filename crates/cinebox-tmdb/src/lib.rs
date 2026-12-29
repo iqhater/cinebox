@@ -30,6 +30,8 @@ pub use shelves::{SectionRow, ShelfId, ShelfRow, ShelfSource, section_rows};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Upper bound on a response body; TMDB JSON and poster images stay well below it.
+const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 
 /// The official TMDB API, used when no other base is configured.
 pub const OFFICIAL_API_BASE: &str = "https://api.themoviedb.org/3";
@@ -57,6 +59,8 @@ pub enum Error {
     UnsupportedKind,
     #[error("tmdb payload is incomplete")]
     IncompletePayload,
+    #[error("tmdb response is too large")]
+    BodyTooLarge,
     #[error("tmdb returned unexpected json")]
     Json(#[from] serde_json::Error),
 }
@@ -197,6 +201,24 @@ where
     cinebox_net::send_resilient(net, CONNECT_TIMEOUT, None, build).await.map_err(into_request)
 }
 
+/// Read a response body up to `max_bytes`; a longer answer is refused instead of buffered whole.
+pub(crate) async fn read_limited(mut response: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>, Error> {
+    if response.content_length().is_some_and(|len| len > max_bytes as u64) {
+        return Err(Error::BodyTooLarge);
+    }
+
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(into_request)? {
+        if body.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(Error::BodyTooLarge);
+        }
+
+        body.extend_from_slice(&chunk);
+    }
+
+    Ok(body)
+}
+
 pub(crate) async fn send_json<T: DeserializeOwned, F>(net: &NetConfig, build: F) -> Result<T, Error>
 where
     F: Fn(&reqwest::Client) -> reqwest::RequestBuilder,
@@ -204,7 +226,8 @@ where
     let response = send(net, build).await?;
     check_tmdb_status(response.status())?;
 
-    response.json().await.map_err(into_request)
+    let body = read_limited(response, MAX_BODY_BYTES).await?;
+    Ok(serde_json::from_slice(&body)?)
 }
 
 /// v3 `api_key` only. JWT access tokens (`eyJ…`) must not go in `?api_key=`.
@@ -283,7 +306,8 @@ pub async fn probe_proxy(proxy: &str, net: &NetConfig) -> ProxyProbe {
         return ProxyProbe::NotProxy;
     }
 
-    let Ok(body) = response.json::<InfoBody>().await else { return ProxyProbe::NotProxy };
+    let Ok(body) = read_limited(response, MAX_BODY_BYTES).await else { return ProxyProbe::NotProxy };
+    let Ok(body) = serde_json::from_slice::<InfoBody>(&body) else { return ProxyProbe::NotProxy };
     if body.service != PROXY_SERVICE {
         return ProxyProbe::NotProxy;
     }
@@ -433,8 +457,8 @@ pub async fn download_image(url: &str, images_base: &str, net: &NetConfig) -> Re
         return Err(Error::Http(status.as_u16()));
     }
 
-    let bytes = response.bytes().await.map_err(into_request)?;
-    Ok(bytes.to_vec())
+    let bytes = read_limited(response, MAX_BODY_BYTES).await?;
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -485,6 +509,24 @@ mod tests {
         let probe = probe_proxy(&server.base_url(), &NetConfig::direct()).await;
 
         assert_eq!(probe, ProxyProbe::Proxy(ProxyInfo { version: String::from("1.2.3"), key_required: false }));
+    }
+
+    #[tokio::test]
+    async fn a_body_over_the_limit_is_refused() {
+        let server = httpmock::MockServer::start();
+        server.mock(|when, then| {
+            when.method(httpmock::Method::GET).path("/large");
+            then.status(200).body("0123456789");
+        });
+
+        let client = reqwest::Client::new();
+        let url = format!("{}/large", server.base_url());
+        let Ok(response) = client.get(&url).send().await else { panic!("mock server answers") };
+        assert!(matches!(read_limited(response, 4).await, Err(Error::BodyTooLarge)));
+
+        let Ok(small) = client.get(&url).send().await else { panic!("mock server answers") };
+        let body = read_limited(small, 10).await;
+        assert_eq!(body.ok(), Some(b"0123456789".to_vec()));
     }
 
     #[tokio::test]
