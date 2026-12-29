@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Jackett and Prowlarr failures no longer show the parser API key in their error details.
 - When the next file or trailer fails to load, the player stops the file that was playing instead of keeping it on screen under the error.
 - Scrolling with a high-resolution wheel or touchpad no longer drops wheel events that arrive in the same frame, so shelves and pages follow the full gesture.
+- Movies whose file name starts with a number, such as `300 (2006).mkv`, keep their playback position and file list instead of being treated as an episode.
 
 ## [0.15.0] - 2026-12-25
 

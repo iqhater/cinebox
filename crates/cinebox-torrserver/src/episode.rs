@@ -35,9 +35,14 @@ pub fn file_display_name(path: &str) -> String {
 ///
 /// The first folder of a TorrServer path is the torrent's name, so a release such as `Title 2 [1080p]` names the
 /// season of its bare `07.mkv`. A season named nowhere is 1 for a serial. The season is the release's own: it is
-/// off for a show TMDB numbers absolutely, or one whose sequel TMDB lists as a show of its own.
+/// off for a show TMDB numbers absolutely, or one whose sequel TMDB lists as a show of its own. A movie (`serial`
+/// false) has no season or episode, whatever its file name says.
 #[must_use]
 pub fn parse_file_episode(path: &str, serial: bool) -> FileEpisode {
+    if !serial {
+        return FileEpisode::default();
+    }
+
     let normalized = path.replace('\\', "/");
     let mut parts = normalized.rsplit('/');
     let fname = parts.next().unwrap_or_default().replace('_', " ");
@@ -45,7 +50,7 @@ pub fn parse_file_episode(path: &str, serial: bool) -> FileEpisode {
 
     let folder_season = || folders.iter().find_map(|folder| capture_first(folder, &FOLDER_SEASON));
     let named_season = capture_first(&fname, &SEASON_EPISODE.0).or_else(folder_season);
-    let season = named_season.or_else(|| serial.then(|| serial_season(&fname, &folders)));
+    let season = Some(named_season.unwrap_or_else(|| serial_season(&fname, &folders)));
 
     let episode = capture_first(&fname, &SEASON_EPISODE.1).or_else(|| leading_number(&file_display_name(path)));
 
@@ -232,6 +237,15 @@ mod tests {
         let path = "Blade Runner 2049 (2017) [2160p]/Blade.Runner.2049.2017.2160p.mkv";
 
         assert_eq!(parse_file_episode(path, false).season, None);
+    }
+
+    #[test]
+    fn a_movie_file_named_with_a_number_has_no_episode() {
+        let path = "300 (2006) [1080p]/300 (2006) [1080p].mkv";
+
+        assert_eq!(parse_file_episode(path, false), FileEpisode::default());
+        assert_eq!(parse_file_episode("9 [1080p]/9.mkv", false), FileEpisode::default());
+        assert_eq!(parse_file_episode("Movie - 2.mkv", false), FileEpisode::default());
     }
 
     #[test]
