@@ -9,7 +9,7 @@ use std::convert::Infallible;
 use cinebox_core::{
     DecodingMode, HomeRowId, ParserKind, PosterSize, QualityBand, SecretString, StreamBackend, UiLanguage,
 };
-use cinebox_tmdb::ProxyInfo;
+use cinebox_tmdb::{ProxyInfo, ProxyProbe};
 use egui::Ui;
 use egui_async::Bind;
 use egui_material_icons::icons::{ICON_KEY, ICON_NETWORK_PING, ICON_SEARCH};
@@ -42,7 +42,7 @@ pub(crate) struct SettingsScreen {
     parser: Bind<String, JobError>,
     tmdb: Bind<String, JobError>,
     /// What the server at a newly committed API address says about itself; its answer lands in `tmdb`.
-    proxy: Bind<Option<ProxyInfo>, Infallible>,
+    proxy: Bind<ProxyProbe, Infallible>,
     speed: Bind<(), JobError>,
     speed_meter: SpeedMeter,
     wizard_requested: bool,
@@ -143,12 +143,12 @@ impl SettingsScreen {
 
     /// Applied even with the drawer closed, so that the gate follows the answer.
     fn take_proxy_answer(&mut self, svc: &mut Services) {
-        let Some(info) = self.proxy.take_ok() else { return };
+        let Some(probe) = self.proxy.take_ok() else { return };
 
-        adopt_proxy_info(&mut svc.settings.tmdb, info.as_ref());
+        adopt_proxy_info(&mut svc.settings.tmdb, &probe);
         svc.persist();
 
-        let Some(info) = info else { return };
+        let ProxyProbe::Proxy(info) = probe else { return };
 
         self.tmdb.fill(Ok(proxy_note(&info)));
     }

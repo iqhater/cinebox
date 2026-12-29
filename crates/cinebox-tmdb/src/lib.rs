@@ -138,6 +138,17 @@ pub struct ProxyInfo {
     pub key_required: bool,
 }
 
+/// What [`probe_proxy`] learned about the server at a proxy address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProxyProbe {
+    /// The server answered as a Cinebox TMDB proxy.
+    Proxy(ProxyInfo),
+    /// The server answered, but it is not a Cinebox TMDB proxy, or the address names no proxy.
+    NotProxy,
+    /// No usable answer: the request failed, timed out, or the server errored.
+    Unavailable,
+}
+
 #[derive(Deserialize)]
 struct InfoBody {
     service: String,
@@ -253,23 +264,31 @@ pub fn images_base(proxy: &str) -> String {
 
 /// Ask the server at a proxy address (such as `https://tmdb.example.com`) whether it is a `cinebox-tmdb-proxy`.
 ///
-/// `None` without a request for a blank address or the official API, and `None` when nothing answers or the
-/// answer comes from another service.
-pub async fn probe_proxy(proxy: &str, net: &NetConfig) -> Option<ProxyInfo> {
-    let root = proxy_root(proxy)?;
+/// [`ProxyProbe::NotProxy`] without a request for a blank address or the official API, and for an answer from
+/// another service. A request that fails, times out or gets a server error is [`ProxyProbe::Unavailable`], so that
+/// a transient failure cannot be taken for a definite answer.
+pub async fn probe_proxy(proxy: &str, net: &NetConfig) -> ProxyProbe {
+    let Some(root) = proxy_root(proxy) else { return ProxyProbe::NotProxy };
     let url = format!("{root}/info");
-    let response = send(net, |client| client.get(&url).timeout(PROBE_TIMEOUT)).await.ok()?;
+    let Ok(response) = send(net, |client| client.get(&url).timeout(PROBE_TIMEOUT)).await else {
+        return ProxyProbe::Unavailable;
+    };
 
-    if !response.status().is_success() {
-        return None;
+    let status = response.status();
+    if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return ProxyProbe::Unavailable;
     }
 
-    let body: InfoBody = response.json().await.ok()?;
+    if !status.is_success() {
+        return ProxyProbe::NotProxy;
+    }
+
+    let Ok(body) = response.json::<InfoBody>().await else { return ProxyProbe::NotProxy };
     if body.service != PROXY_SERVICE {
-        return None;
+        return ProxyProbe::NotProxy;
     }
 
-    Some(ProxyInfo { version: body.version, key_required: body.key_required })
+    ProxyProbe::Proxy(ProxyInfo { version: body.version, key_required: body.key_required })
 }
 
 /// Fetch all remote home rows in parallel. Per-row HTTP errors are stored on the row.
@@ -427,6 +446,52 @@ mod tests {
         assert_eq!(prepare_api_key("  "), Err(KeyError::Empty));
         assert_eq!(prepare_api_key("eyJhbGciOiJIUzI1NiJ9.e30.sig"), Err(KeyError::AccessToken));
         assert_eq!(prepare_api_key(" abc123 ").ok(), Some("abc123"));
+    }
+
+    #[tokio::test]
+    async fn a_proxy_that_does_not_answer_is_unavailable() {
+        let Ok(listener) = std::net::TcpListener::bind("127.0.0.1:0") else { panic!("cannot bind a loopback port") };
+        let Ok(addr) = listener.local_addr() else { panic!("cannot read the loopback address") };
+        drop(listener);
+
+        let probe = probe_proxy(&format!("http://{addr}"), &NetConfig::direct()).await;
+
+        assert_eq!(probe, ProxyProbe::Unavailable);
+    }
+
+    #[tokio::test]
+    async fn a_foreign_server_is_not_a_proxy() {
+        let server = httpmock::MockServer::start();
+        server.mock(|when, then| {
+            when.method(httpmock::Method::GET).path("/info");
+            then.status(200).body("hello");
+        });
+
+        let probe = probe_proxy(&server.base_url(), &NetConfig::direct()).await;
+
+        assert_eq!(probe, ProxyProbe::NotProxy);
+    }
+
+    #[tokio::test]
+    async fn a_cinebox_proxy_answers_with_its_info() {
+        let server = httpmock::MockServer::start();
+        server.mock(|when, then| {
+            when.method(httpmock::Method::GET).path("/info");
+            then.status(200)
+                .header("content-type", "application/json")
+                .body(r#"{"service":"cinebox-tmdb-proxy","version":"1.2.3","key_required":false}"#);
+        });
+
+        let probe = probe_proxy(&server.base_url(), &NetConfig::direct()).await;
+
+        assert_eq!(probe, ProxyProbe::Proxy(ProxyInfo { version: String::from("1.2.3"), key_required: false }));
+    }
+
+    #[tokio::test]
+    async fn the_official_api_is_not_a_proxy() {
+        let probe = probe_proxy(OFFICIAL_API_BASE, &NetConfig::direct()).await;
+
+        assert_eq!(probe, ProxyProbe::NotProxy);
     }
 
     #[tokio::test]
