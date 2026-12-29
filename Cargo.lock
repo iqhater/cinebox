@@ -848,6 +848,7 @@ dependencies = [
  "cinebox-core",
  "cinebox-net",
  "futures-util",
+ "httpmock",
  "reqwest",
  "serde",
  "serde_json",
