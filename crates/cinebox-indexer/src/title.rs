@@ -222,18 +222,37 @@ fn seasons(title: &str) -> Option<Vec<u32>> {
     first_one(SINGLE.as_slice(), title).map(|n| vec![n])
 }
 
+/// Whether a matched `a`/`b` pair names both ends of an episode span or a count out of the total.
+#[derive(Clone, Copy)]
+enum RangeKind {
+    /// `2-8 серии`: both ends of the span.
+    Span,
+    /// `2 из 8`: episodes released out of the total.
+    Released,
+}
+
+impl RangeKind {
+    fn span(self, a: u32, b: u32) -> EpisodeSpan {
+        match self {
+            Self::Span => EpisodeSpan { from: a.min(b), to: a.max(b) },
+            Self::Released if a == 1 || a == b => EpisodeSpan { from: 1, to: b },
+            Self::Released => EpisodeSpan { from: 1, to: a },
+        }
+    }
+}
+
 fn episodes(title: &str) -> Option<EpisodeSpan> {
     static NX: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\d{1,2}x(\d{1,2})[-–](\d{1,2})"));
-    static RANGE: LazyLock<[Regex; 8]> = LazyLock::new(|| {
+    static RANGE: LazyLock<[(Regex, RangeKind); 8]> = LazyLock::new(|| {
         [
-            re(r"(?i)(\d+)\s*[-–]\s*(\d+)\s*(?:серия|episode)"),
-            re(r"(?i)(\d{1,3})[-–](\d{1,3})\s*серии"),
-            re(r"(?i)[\[(](\d{1,3})\s*[-–](\d{1,3})\s*(?:из|з|of)\s*(\d{1,3})"),
-            re(r"(?i)[\[(](\d{1,3})\s*[-–]\s*(?:из|з|of)\s*(\d{1,3})"),
-            re(r"(?i)[\[(](\d{1,3})\s*(?:из|з|of)\s*(\d{1,3})[\])]"),
-            re(r"(?i)e(\d{1,3})\s*[-–]\s*(?:(?:из|з|of)\s+)?(\d{1,3})"),
-            re(r"(?i)(?:серии|серія|episodes)\s*(\d{1,3})\s*(?:(?:из|з|of)\s+)?(\d{1,3})"),
-            re(r"(?i)(?:серии|episodes):\s*(\d+)[-–](\d+)"),
+            (re(r"(?i)(\d+)\s*[-–]\s*(\d+)\s*(?:серия|episode)"), RangeKind::Span),
+            (re(r"(?i)(\d{1,3})[-–](\d{1,3})\s*серии"), RangeKind::Span),
+            (re(r"(?i)[\[(](\d{1,3})\s*[-–](\d{1,3})\s*(?:из|з|of)\s*(\d{1,3})"), RangeKind::Span),
+            (re(r"(?i)[\[(](\d{1,3})\s*[-–]\s*(?:из|з|of)\s*(\d{1,3})"), RangeKind::Span),
+            (re(r"(?i)[\[(](\d{1,3})\s*(?:из|з|of)\s*(\d{1,3})[\])]"), RangeKind::Released),
+            (re(r"(?i)e(\d{1,3})\s*[-–]\s*(?:(?:из|з|of)\s+)?(\d{1,3})"), RangeKind::Span),
+            (re(r"(?i)(?:серии|серія|episodes)\s*(\d{1,3})\s*(?:(?:из|з|of)\s+)?(\d{1,3})"), RangeKind::Released),
+            (re(r"(?i)(?:серии|episodes):\s*(\d+)[-–](\d+)"), RangeKind::Span),
         ]
     });
     // `true`: the number counts episodes out (`[25 of 25]`), else it is one episode (`S01E05`).
@@ -251,25 +270,18 @@ fn episodes(title: &str) -> Option<EpisodeSpan> {
     if let Some((from, to)) = pair(&NX, title) {
         return Some(EpisodeSpan { from, to });
     }
-    if let Some((a, b)) = first_pair(RANGE.as_slice(), title)
+
+    let range = RANGE.iter().find_map(|(range, kind)| pair(range, title).map(|bounds| (bounds, *kind)));
+    if let Some(((a, b), kind)) = range
         && !(a >= 1900 && b >= 1900)
     {
-        return Some(span_from_range(a, b));
+        return Some(kind.span(a, b));
     }
+
     let (to, counted) = SINGLE.iter().find_map(|(re, counted)| one(re, title).map(|n| (n, *counted)))?;
     let from = if counted { 1 } else { to };
 
     Some(EpisodeSpan { from, to })
-}
-
-fn span_from_range(a: u32, b: u32) -> EpisodeSpan {
-    if a == b {
-        EpisodeSpan { from: 1, to: b }
-    } else if a > 1 {
-        EpisodeSpan { from: 1, to: a }
-    } else {
-        EpisodeSpan { from: a, to: b }
-    }
 }
 
 fn year(title: &str) -> Option<u16> {
@@ -333,7 +345,7 @@ fn hdr(lower: &str) -> Option<Hdr> {
         return Some(Hdr::DolbyVision);
     }
 
-    if lower.contains("hdr") {
+    if token_at(lower, "hdr") {
         return Some(Hdr::Hdr);
     }
 
@@ -359,11 +371,12 @@ pub(crate) fn contains_any(haystack: &str, needles: &[&str]) -> bool {
 }
 
 fn token_at(haystack: &str, needle: &str) -> bool {
-    let Some(pos) = haystack.find(needle) else {
-        return false;
-    };
-    let rest = &haystack[pos + needle.len()..];
-    !rest.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+    haystack.match_indices(needle).any(|(pos, _)| {
+        let before = haystack[..pos].chars().next_back();
+        let after = haystack[pos + needle.len()..].chars().next();
+
+        !before.is_some_and(|c| c.is_ascii_alphabetic()) && !after.is_some_and(|c| c.is_ascii_alphabetic())
+    })
 }
 
 /// IEC-ish size label (1024-based), same spirit as the JS helper.
@@ -521,6 +534,26 @@ mod tests {
         let info = parse_title("Movie 2160p Dolby Vision HDR");
 
         assert_eq!(info.hdr, Some(Hdr::DolbyVision));
+    }
+
+    #[test]
+    fn hdrip_and_hdrezka_are_not_hdr() {
+        assert_eq!(parse_title("Film 1080p HDRip").hdr, None);
+        assert_eq!(parse_title("Film 1080p HDRezka").hdr, None);
+        assert_eq!(parse_title("Film 2160p HDR10").hdr, Some(Hdr::Hdr));
+    }
+
+    #[test]
+    fn quality_tokens_need_word_boundaries_and_scan_every_occurrence() {
+        assert_eq!(parse_title("Ghosts 1080p").quality, None);
+        assert_eq!(parse_title("The Webinar 2024 1080p WEB").quality, Some(SourceQuality::Web));
+    }
+
+    #[test]
+    fn an_episode_range_keeps_its_upper_bound() {
+        assert_eq!(parse_title("Show [2-8 серии]").episodes, Some(EpisodeSpan { from: 2, to: 8 }));
+        assert_eq!(parse_title("Show [2-8 из 10]").episodes, Some(EpisodeSpan { from: 2, to: 8 }));
+        assert_eq!(parse_title("Show [25 из 25]").episodes, Some(EpisodeSpan { from: 1, to: 25 }));
     }
 
     #[test]
