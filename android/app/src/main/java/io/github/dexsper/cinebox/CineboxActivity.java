@@ -1,17 +1,24 @@
 package io.github.dexsper.cinebox;
 
 import android.app.NativeActivity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.PixelFormat;
+import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 
 import androidx.annotation.Nullable;
+import androidx.core.content.FileProvider;
+
+import java.io.File;
 
 import io.github.dexsper.cinebox.bridge.RustBridge;
 import io.github.dexsper.cinebox.contract.CalledFromRust;
@@ -210,6 +217,33 @@ public final class CineboxActivity extends NativeActivity {
     @CalledFromRust
     public void stopTextInput() {
         onUiThread(textInput::stop);
+    }
+
+    /** Cache folder the Rust side downloads the update APK into; served through {@link FileProvider}. */
+    @CalledFromRust
+    public String updateDirectory() {
+        File dir = new File(getCacheDir(), "updates");
+        if (!dir.exists() && !dir.mkdirs()) {
+            Log.w("Cinebox", "cannot create " + dir);
+        }
+
+        return dir.getAbsolutePath();
+    }
+
+    /** Opens Android's package installer for a downloaded, verified APK. */
+    @CalledFromRust
+    public void installUpdate(String apkPath) {
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".updates", new File(apkPath));
+        Intent intent = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        onUiThread(() -> {
+            try {
+                startActivity(intent);
+            } catch (ActivityNotFoundException error) {
+                Log.w("Cinebox", "no package installer", error);
+            }
+        });
     }
 
     /**

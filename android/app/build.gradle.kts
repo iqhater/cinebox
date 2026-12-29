@@ -84,6 +84,7 @@ android {
 
 dependencies {
     implementation(libs.androidx.annotation)
+    implementation(libs.androidx.core)
     implementation(libs.media3.exoplayer)
     implementation(libs.rustls.platform.verifier)
     // Media3 finds it by class name (VideoPlayer turns extension renderers on).

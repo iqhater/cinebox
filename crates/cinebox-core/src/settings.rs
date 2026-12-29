@@ -326,6 +326,7 @@ impl Default for Overscan {
 /// General category.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "independent user toggles, stored as JSON booleans")]
 pub struct GeneralSettings {
     pub language: UiLanguage,
     /// WinINet / env HTTP(S) proxy for TMDB and parser. TorrServer always direct.
@@ -337,6 +338,8 @@ pub struct GeneralSettings {
     /// The first-run setup was finished or dismissed.
     pub onboarded: bool,
     pub overscan: Overscan,
+    /// Ask GitHub Releases for a newer version when the app starts.
+    pub auto_check_updates: bool,
 }
 
 impl Default for GeneralSettings {
@@ -349,6 +352,7 @@ impl Default for GeneralSettings {
             hidden_home_rows: Vec::new(),
             onboarded: false,
             overscan: Overscan::default(),
+            auto_check_updates: true,
         }
     }
 }

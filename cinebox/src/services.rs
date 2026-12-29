@@ -7,6 +7,7 @@ pub(crate) mod library;
 pub(crate) mod settings_input;
 pub(crate) mod streaming;
 pub(crate) mod toasts;
+pub(crate) mod updates;
 pub(crate) mod youtube;
 
 use std::collections::HashSet;
@@ -45,6 +46,7 @@ pub(crate) struct Services {
     keyless_refusal: jobs::KeylessRefusal,
     torr_sync: Bind<jobs::SyncOutcome, jobs::JobError>,
     torr_sync_at: Option<f64>,
+    pub updates: updates::Updates,
 }
 
 impl Services {
@@ -79,12 +81,15 @@ impl Services {
             keyless_refusal: jobs::KeylessRefusal::default(),
             torr_sync: Bind::new(true),
             torr_sync_at: None,
+            updates: updates::Updates::default(),
         };
 
         if upgraded {
             services.persist();
         }
 
+        updates::cleanup_stale();
+        services.updates.arm();
         services
     }
 
@@ -107,6 +112,7 @@ impl Services {
             keyless_refusal: jobs::KeylessRefusal::default(),
             torr_sync: Bind::new(true),
             torr_sync_at: None,
+            updates: updates::Updates::default(),
         }
     }
 

@@ -1,6 +1,7 @@
 //! What the OS does for the app, through `CineboxActivity`'s Java methods.
 //! Every call runs on the thread driving the app (`android_main`).
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cinebox::platform::{
@@ -9,7 +10,7 @@ use cinebox::platform::{
 };
 use eframe::egui;
 use jni::Env;
-use jni::objects::{JByteArray, JObject, JValue, JValueOwned};
+use jni::objects::{JByteArray, JObject, JString, JValue, JValueOwned};
 use jni::sys::jint;
 
 use crate::contract::codes;
@@ -24,6 +25,8 @@ pub struct AndroidDevice {
     speech: bool,
     /// Last metadata sent; Java decodes the artwork again on every send.
     shown: Mutex<Option<Metadata>>,
+    /// Cache folder Java serves the downloaded APK from through its `FileProvider`.
+    update_dir: Option<PathBuf>,
 }
 
 #[derive(PartialEq)]
@@ -48,8 +51,10 @@ impl Metadata {
 impl AndroidDevice {
     pub fn new(java: Option<Java>) -> Self {
         let speech = java.as_ref().is_some_and(speech_available);
+        let update_dir =
+            java.as_ref().and_then(|java| activity_string(java, &activity::UPDATE_DIRECTORY)).map(PathBuf::from);
 
-        Self { java, speech, shown: Mutex::new(None) }
+        Self { java, speech, shown: Mutex::new(None), update_dir }
     }
 
     /// Calls a `void` method of the activity with what `args` builds; a failure is logged.
@@ -203,6 +208,26 @@ impl Device for AndroidDevice {
         self.call(&activity::STOP_TEXT_INPUT, |_| Ok(Vec::new()));
     }
 
+    fn update_staging_dir(&self) -> Option<PathBuf> {
+        self.update_dir.clone()
+    }
+
+    fn install_update(&self, path: &Path) -> bool {
+        let Some(java) = &self.java else {
+            return false;
+        };
+        let Some(path) = path.to_str() else {
+            return false;
+        };
+
+        let name = activity::INSTALL_UPDATE.name.to_str();
+        java.with_activity(&name, |env, activity| {
+            let text: JObject = env.new_string(path)?.into();
+            activity::INSTALL_UPDATE.call(env, activity, &[JValue::Object(&text)])?.v()
+        })
+        .is_some()
+    }
+
     fn poll_event(&self) -> Option<DeviceEvent> {
         events::pop()
     }
@@ -237,6 +262,16 @@ fn speech_available(java: &Java) -> bool {
 fn ask(java: &Java, method: &JavaMethod) -> Option<bool> {
     let name = method.name.to_str();
     java.with_activity(&name, |env, activity| method.call(env, activity, &[])?.z())
+}
+
+/// Calls a `String` method of the activity; `None` when the call fails.
+fn activity_string(java: &Java, method: &JavaMethod) -> Option<String> {
+    let name = method.name.to_str();
+    java.with_activity(&name, |env, activity| {
+        let value = method.call(env, activity, &[])?.l()?;
+        let text = env.cast_local::<JString>(value)?;
+        text.try_to_string(env)
+    })
 }
 
 fn millis(seconds: f64) -> i64 {

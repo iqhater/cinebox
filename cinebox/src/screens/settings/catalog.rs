@@ -196,6 +196,13 @@ const GENERAL: &[Field] = &[
     Field::Select { id: "language", label: "filter.language", hint: None, which: SelectId::Language },
     Field::MultiSelect { id: "home-rows", label: "settings.home_shelves", hint: None, which: MultiSelectId::HomeRows },
     Field::Toggle {
+        label: "settings.check_updates",
+        hint: Some("settings.check_updates_hint"),
+        get: |s| s.general.auto_check_updates,
+        set: |s, v| s.general.auto_check_updates = v,
+        forced: None,
+    },
+    Field::Toggle {
         label: "settings.use_system_proxy",
         hint: Some("settings.use_system_proxy_hint"),
         get: |s| s.general.use_system_proxy,

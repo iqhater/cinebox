@@ -209,6 +209,8 @@ impl eframe::App for App {
 
         self.handle_device_events(ctx);
         let net = jobs::net_config(&self.services.settings);
+        let auto_check = self.services.settings.general.auto_check_updates;
+        self.services.updates.maybe_check_on_startup(auto_check, &net, ctx);
         self.services.images.poll(ctx, &net, &self.services.settings.tmdb.proxy_url);
 
         self.services.drop_refused_keyless();

@@ -7,5 +7,9 @@ fn main() -> anyhow::Result<()> {
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(cinebox::LOG_FILTER)))
         .init();
 
+    if let Some(code) = cinebox::run_update_helper() {
+        std::process::exit(code);
+    }
+
     cinebox::run().map_err(|error| anyhow::anyhow!("running eframe application: {error}"))
 }

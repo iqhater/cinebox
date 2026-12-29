@@ -77,6 +77,13 @@ pub fn app_creator(host: platform::Host) -> eframe::AppCreator<'static> {
     Box::new(move |cc| Ok(Box::new(app::App::new(cc, host))))
 }
 
+/// Finishes a staged Windows update when this process was started as its
+/// helper. Returns the exit code, or `None` for a normal start.
+#[must_use]
+pub fn run_update_helper() -> Option<i32> {
+    services::updates::run_helper_from_args()
+}
+
 fn app_icon() -> egui::IconData {
     egui::IconData {
         rgba: include_bytes!(concat!(env!("OUT_DIR"), "/icon-256.rgba")).to_vec(),

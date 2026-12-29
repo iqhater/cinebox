@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-30
+
+### Added
+
+- Cinebox now checks GitHub Releases for updates at startup. The Settings menu always shows the current version in the bottom-right corner, along with the update status ("Latest version" or "New version vX.Y.Z available") and buttons to check for updates, download and install a newer release.
+- Self-update downloads the release asset, verifies its SHA-256 checksum and installs it: on Windows the app files are replaced and Cinebox restarts, on Linux the AppImage replaces itself and restarts, and on Android (phones, tablets and Android TV) the APK is handed to the system package installer. `.deb` and Flatpak builds open the release page.
+- A "Check for updates at startup" toggle in Settings > General turns automatic update checks off.
+
 ## [0.15.3] - 2026-12-29
 
 ### Fixed
@@ -361,7 +369,8 @@ First public release
 - Settings checks for the TMDB key, the parser, and TorrServer, plus a speed test and cache clear.
 - Portable data: `settings.json` and `cinebox.sqlite` sit next to the executable.
 
-[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.15.3...HEAD
+[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/iqhater/cinebox/compare/v0.15.3...v0.16.0
 [0.15.3]: https://github.com/iqhater/cinebox/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/iqhater/cinebox/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/iqhater/cinebox/compare/v0.15.0...v0.15.1

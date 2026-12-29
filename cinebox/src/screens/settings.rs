@@ -2,6 +2,7 @@
 
 mod catalog;
 mod controls;
+mod footer;
 mod speed;
 
 use std::convert::Infallible;
@@ -10,7 +11,7 @@ use cinebox_core::{
     DecodingMode, HomeRowId, ParserKind, PosterSize, QualityBand, SecretString, StreamBackend, UiLanguage,
 };
 use cinebox_tmdb::{ProxyInfo, ProxyProbe};
-use egui::Ui;
+use egui::{Align, Layout, Rect, Ui, UiBuilder, pos2};
 use egui_async::Bind;
 use egui_material_icons::icons::{ICON_KEY, ICON_NETWORK_PING, ICON_SEARCH};
 use rust_i18n::t;
@@ -154,12 +155,20 @@ impl SettingsScreen {
     }
 
     fn paint_body(&mut self, ui: &mut Ui, svc: &mut Services, theme: &Theme) {
+        let full = ui.max_rect();
+        let body_bottom = (full.bottom() - footer::height(ui.ctx())).max(full.top());
+        let body_rect = Rect::from_min_max(full.min, pos2(full.right(), body_bottom));
+        let footer_rect = Rect::from_min_max(pos2(full.left(), body_bottom), full.right_bottom());
+
+        let mut body = ui.new_child(UiBuilder::new().max_rect(body_rect).layout(Layout::top_down(Align::Min)));
         if let Some(id) = self.category {
-            self.paint_category(ui, svc, theme, id);
-            return;
+            self.paint_category(&mut body, svc, theme, id);
+        } else {
+            self.paint_list(&mut body, svc, theme);
         }
 
-        self.paint_list(ui, svc, theme);
+        let mut footer_ui = ui.new_child(UiBuilder::new().max_rect(footer_rect).layout(Layout::top_down(Align::Min)));
+        footer::paint(&mut footer_ui, svc, theme);
     }
 
     fn paint_list(&mut self, ui: &mut Ui, svc: &Services, theme: &Theme) {

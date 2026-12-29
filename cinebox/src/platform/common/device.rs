@@ -1,6 +1,7 @@
 //! What the app asks of the operating system beyond a window.
 
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// One per platform entry point. Every method has a do-nothing default.
@@ -59,6 +60,18 @@ pub trait Device: Send + Sync {
     fn update_text_input(&self, _field: &FieldText) {}
 
     fn stop_text_input(&self) {}
+
+    /// Folder where the platform stages a downloaded update payload for its
+    /// own installer; `None` when the app installs updates itself.
+    fn update_staging_dir(&self) -> Option<PathBuf> {
+        None
+    }
+
+    /// Hands a verified update payload to the OS installer. `false` when it
+    /// could not be started.
+    fn install_update(&self, _path: &Path) -> bool {
+        false
+    }
 
     fn poll_event(&self) -> Option<DeviceEvent> {
         None

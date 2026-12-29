@@ -59,6 +59,8 @@ pub(crate) mod activity {
         START_TEXT_INPUT = "startTextInput" "(IILjava/lang/String;II)V";
         UPDATE_TEXT_INPUT = "updateTextInput" "(Ljava/lang/String;II)V";
         STOP_TEXT_INPUT = "stopTextInput" "()V";
+        UPDATE_DIRECTORY = "updateDirectory" "()Ljava/lang/String;";
+        INSTALL_UPDATE = "installUpdate" "(Ljava/lang/String;)V";
     }
 }
 
