@@ -207,6 +207,27 @@ mod tests {
     }
 
     #[test]
+    fn starting_another_file_saves_progress_from_the_start() -> Result<(), cinebox_core::StoreError> {
+        let db = std::sync::Arc::new(db_block_on(cinebox_core::Store::memory())?);
+        let mut svc = Services::test_with_db(db);
+        let mut screen = PlayerScreen {
+            phase: Some(PlayerPhase::Playing(PlayerState::from_spec(&spec(0, 3)))),
+            ..PlayerScreen::default()
+        };
+
+        if let Some(job) = screen.save_progress(&mut svc, true) {
+            assert!(db_block_on(job).is_ok());
+        }
+        assert!(screen.progress_saved_at.is_some());
+
+        let ctx = egui::Context::default();
+        screen.begin_load(&mut svc, &ctx, spec(1, 3));
+
+        assert!(screen.progress_saved_at.is_none(), "the new file must save its first seconds");
+        Ok(())
+    }
+
+    #[test]
     fn save_progress_skips_youtube() -> Result<(), cinebox_core::StoreError> {
         let db = std::sync::Arc::new(db_block_on(cinebox_core::Store::memory())?);
         let mut svc = Services::test_with_db(db);

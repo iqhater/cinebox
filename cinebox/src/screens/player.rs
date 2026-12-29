@@ -1192,6 +1192,8 @@ impl PlayerScreen {
         self.clicks = input::Clicks::default();
         self.taps = input::Taps::default();
         self.seek_mark = None;
+        // A new file must save its first seconds, not wait out the previous file's throttle.
+        self.progress_saved_at = None;
 
         // Stop whatever is playing first: a load that fails afterwards must not leave the old file running.
         stop_player(svc);
