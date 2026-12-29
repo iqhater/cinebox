@@ -2,11 +2,12 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use cinebox_core::{
-    CacheKey, CatalogItem, HOME_SLOW_TTL, HomeCatalog, HomeRow, HomeRowId, KIND_HOME, KIND_MEDIA, KIND_PERSON,
-    MediaDetails, MediaKind, PersonDetails, RECENT_ROW_LIMIT, Section, Store, TmdbId, language_key, media_cache_id,
-    person_cache_id, poster_paths,
+    CacheKey, CatalogItem, HOME_FAST_TTL, HOME_SLOW_TTL, HomeCatalog, HomeRow, HomeRowId, KIND_HOME, KIND_MEDIA,
+    KIND_PERSON, MediaDetails, MediaKind, PersonDetails, RECENT_ROW_LIMIT, Section, Store, TmdbId, language_key,
+    media_cache_id, person_cache_id, poster_paths,
 };
 use cinebox_tmdb::{
     DiscoverQuery, SectionRow, ShelfId, ShelfRow, fetch_catalog_page, fetch_discover_page, fetch_home, fetch_media,
@@ -79,11 +80,16 @@ pub(crate) async fn cached_section(
         };
 
         any = true;
-        fresh &= hit.is_fresh(HOME_SLOW_TTL);
+        fresh &= hit.is_fresh(section_shelf_ttl(*row));
         rows.push(hit.value);
     }
 
     any.then_some((rows, fresh))
+}
+
+/// `now_playing` is a fast home row, the rest of the section shelves are slow.
+fn section_shelf_ttl(row: SectionRow) -> Duration {
+    if row == SectionRow::NowPlaying { HOME_FAST_TTL } else { HOME_SLOW_TTL }
 }
 
 pub(crate) async fn load_section(
@@ -285,6 +291,12 @@ mod tests {
             vote: None,
             poster_path: None,
         }
+    }
+
+    #[test]
+    fn now_playing_shelf_uses_the_fast_ttl() {
+        assert_eq!(section_shelf_ttl(SectionRow::NowPlaying), HOME_FAST_TTL);
+        assert_eq!(section_shelf_ttl(SectionRow::Popular), HOME_SLOW_TTL);
     }
 
     #[test]
