@@ -10,7 +10,7 @@ use serde::Deserialize;
 use super::UpdateError;
 use super::state::{CheckOutcome, ReleaseAsset, UpdateMethod, UpdateOffer};
 
-const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/dexsper/cinebox/releases/latest";
+const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/iqhater/cinebox/releases/latest";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 
