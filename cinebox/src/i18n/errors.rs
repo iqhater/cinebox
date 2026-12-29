@@ -77,7 +77,7 @@ fn tmdb(error: &cinebox_tmdb::Error) -> UserError {
         Error::Unauthorized => advised("tmdb_rejected").fix(SettingsPage::Tmdb),
         Error::Request(_) => advised("tmdb_offline").fix(SettingsPage::General),
         Error::Http(code) => http_status("TMDB", *code),
-        Error::UnsupportedKind | Error::IncompletePayload | Error::Json(_) => unexpected("TMDB"),
+        Error::UnsupportedKind | Error::IncompletePayload | Error::BodyTooLarge | Error::Json(_) => unexpected("TMDB"),
     }
 }
 
