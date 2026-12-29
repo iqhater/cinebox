@@ -476,6 +476,27 @@ mod tests {
     }
 
     #[test]
+    fn a_movie_file_starting_with_a_number_keeps_the_movie_key() -> Result<(), StoreError> {
+        let db = db_block_on(Store::memory())?;
+        db_block_on(db.upsert_watch_timeline(MOVIE, 600.0, 7200.0))?;
+
+        let path = String::from("300 (2006) [1080p]/300 (2006) [1080p].mkv");
+        let file = OpenedFile { id: 1, path, length: 1, timecode: 1200.0 };
+        let opened = OpenedTorrent { hash: String::from("aa"), files: vec![file], resume_id: Some(1) };
+        let hints = EpisodeHints { is_serial: false, runtime_minutes: None, catalog: &[] };
+        let timeline = Timeline { db: &db, kind: MOVIE.kind, id: MOVIE.id, is_synced: true };
+        let ready = db_block_on(decorate_files(opened, &movie(), &hints, Some(timeline)));
+
+        assert_eq!(ready.files[0].season, None);
+        assert_eq!(ready.files[0].episode, None);
+        assert_eq!(ready.files[0].number, 1);
+        assert!((ready.files[0].timecode - 1200.0).abs() < f64::EPSILON);
+        assert_eq!(db_block_on(db.get_watch_timeline(MOVIE))?, Some((1200.0, 7200.0)));
+
+        Ok(())
+    }
+
+    #[test]
     fn without_sync_the_local_position_wins() -> Result<(), StoreError> {
         let db = db_block_on(Store::memory())?;
         let opened = opened(&db, 1200.0)?;
