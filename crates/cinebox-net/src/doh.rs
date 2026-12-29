@@ -237,10 +237,19 @@ async fn custom_name_servers(url: &str) -> Vec<NameServerConfig> {
 fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
-            !ip.is_unspecified() && !ip.is_loopback() && !ip.is_link_local() && !ip.is_broadcast() && !ip.is_multicast()
+            !ip.is_unspecified()
+                && !ip.is_loopback()
+                && !ip.is_private()
+                && !ip.is_link_local()
+                && !ip.is_broadcast()
+                && !ip.is_multicast()
         }
         IpAddr::V6(ip) => {
-            !ip.is_unspecified() && !ip.is_loopback() && !ip.is_multicast() && !ip.is_unicast_link_local()
+            !ip.is_unspecified()
+                && !ip.is_loopback()
+                && !ip.is_unique_local()
+                && !ip.is_multicast()
+                && !ip.is_unicast_link_local()
         }
     }
 }
@@ -334,6 +343,16 @@ mod tests {
         assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::UNSPECIFIED)));
         assert!(!is_public_ip(IpAddr::V6(std::net::Ipv6Addr::LOCALHOST)));
         assert!(is_public_ip(IpAddr::V4(Ipv4Addr::new(104, 16, 1, 1))));
+    }
+
+    #[test]
+    fn private_and_unique_local_are_not_public() {
+        assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1))));
+        assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(172, 16, 0, 1))));
+        assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 1))));
+        assert!(!is_public_ip(IpAddr::V6(std::net::Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 1))));
+        assert!(is_public_ip(IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8))));
+        assert!(is_public_ip(IpAddr::V6(std::net::Ipv6Addr::new(0x2001, 0x4860, 0x4860, 0, 0, 0, 0, 0x8888))));
     }
 
     #[test]
