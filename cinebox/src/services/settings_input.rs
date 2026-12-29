@@ -3,7 +3,7 @@
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use cinebox_core::settings::TmdbSettings;
-use cinebox_tmdb::ProxyInfo;
+use cinebox_tmdb::ProxyProbe;
 
 /// How a committed text field is cleaned up before it reaches [`cinebox_core::Settings`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,9 +155,14 @@ fn is_local_host(host: &str) -> bool {
     false
 }
 
-/// Takes in what the server at `tmdb.proxy_url` said at `/info`; `None` means it is no Cinebox proxy.
-pub(crate) fn adopt_proxy_info(tmdb: &mut TmdbSettings, info: Option<&ProxyInfo>) {
-    tmdb.keyless = info.is_some_and(|info| !info.key_required);
+/// Applies what the `/info` probe learned. An unreachable server leaves `keyless` as it was:
+/// one timed-out probe must not switch off a keyless proxy.
+pub(crate) fn adopt_proxy_info(tmdb: &mut TmdbSettings, probe: &ProxyProbe) {
+    match probe {
+        ProxyProbe::Proxy(info) => tmdb.keyless = !info.key_required,
+        ProxyProbe::NotProxy => tmdb.keyless = false,
+        ProxyProbe::Unavailable => {}
+    }
 }
 
 #[cfg(test)]
@@ -199,6 +204,17 @@ mod tests {
         assert!(doh_url_ok(""));
         assert!(doh_url_ok("https://dns.example/dns-query"));
         assert!(!doh_url_ok("http://dns.example/dns-query"));
+    }
+
+    #[test]
+    fn a_failed_proxy_probe_keeps_keyless_mode() {
+        let mut tmdb = TmdbSettings { keyless: true, ..TmdbSettings::default() };
+
+        adopt_proxy_info(&mut tmdb, &ProxyProbe::Unavailable);
+        assert!(tmdb.keyless, "an unreachable probe says nothing about the proxy");
+
+        adopt_proxy_info(&mut tmdb, &ProxyProbe::NotProxy);
+        assert!(!tmdb.keyless, "a server that is not a Cinebox proxy requires a key");
     }
 
     #[test]

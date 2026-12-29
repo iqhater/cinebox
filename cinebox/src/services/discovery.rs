@@ -176,7 +176,7 @@ async fn probe_proxies(presets: &[TmdbPreset], net: &NetConfig) -> Vec<FoundProx
 
 async fn probe_proxy(preset: &TmdbPreset, net: &NetConfig) -> Option<FoundProxy> {
     let url = normalize(InputKind::TmdbUrl, &preset.url);
-    let info = cinebox_tmdb::probe_proxy(&url, net).await?;
+    let cinebox_tmdb::ProxyProbe::Proxy(info) = cinebox_tmdb::probe_proxy(&url, net).await else { return None };
 
     Some(FoundProxy { url, key_required: info.key_required })
 }

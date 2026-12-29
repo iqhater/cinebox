@@ -8,7 +8,7 @@ mod steps;
 use std::borrow::Cow;
 use std::convert::Infallible;
 
-use cinebox_tmdb::ProxyInfo;
+use cinebox_tmdb::ProxyProbe;
 use egui::{Align, Context, Layout, RichText, Ui, vec2};
 use egui_async::Bind;
 use egui_material_icons::icons::{ICON_ARROW_BACK, ICON_ARROW_FORWARD, ICON_CLOSE};
@@ -89,7 +89,7 @@ enum WizardNav {
 /// One connection check per service, started when its address or key commits.
 struct Probes {
     tmdb: Bind<String, JobError>,
-    proxy: Bind<Option<ProxyInfo>, Infallible>,
+    proxy: Bind<ProxyProbe, Infallible>,
     parser: Bind<String, JobError>,
     torr: Bind<String, JobError>,
 }

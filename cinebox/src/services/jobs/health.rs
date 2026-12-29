@@ -62,11 +62,11 @@ fn api_fingerprint(api: &cinebox_tmdb::Api) -> u64 {
 
 /// Whether the server at `proxy_url` is a `cinebox-tmdb-proxy`, and if so whether it needs the viewer's key.
 ///
-/// `None` without a request for an address the catalog refuses as insecure: an answer over plain http could be
+/// `NotProxy` without a request for an address the catalog refuses as insecure: an answer over plain http could be
 /// forged to switch keyless mode on.
-pub(crate) async fn probe_tmdb_proxy(proxy_url: String, net: NetConfig) -> Option<cinebox_tmdb::ProxyInfo> {
+pub(crate) async fn probe_tmdb_proxy(proxy_url: String, net: NetConfig) -> cinebox_tmdb::ProxyProbe {
     if !crate::services::settings_input::tmdb_url_ok(&proxy_url) {
-        return None;
+        return cinebox_tmdb::ProxyProbe::NotProxy;
     }
 
     cinebox_tmdb::probe_proxy(&proxy_url, &net).await

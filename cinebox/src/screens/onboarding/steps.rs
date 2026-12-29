@@ -119,9 +119,7 @@ impl OnboardingScreen {
         let spec = Input::url(&label, "tmdb-proxy-url", "https://tmdb.example.com");
         let draft = edit(ui, theme, &spec, &current);
         if let Some(url) = changed_value(draft, InputKind::TmdbUrl, &current) {
-            let tmdb = &mut svc.settings.tmdb;
-            tmdb.proxy_url = url;
-            tmdb.keyless = false;
+            svc.settings.tmdb.proxy_url = url;
             svc.persist();
             self.probe_proxy(svc);
         }
@@ -146,9 +144,9 @@ impl OnboardingScreen {
     }
 
     fn take_proxy_answer(&mut self, svc: &mut Services) {
-        let Some(info) = self.probes.proxy.take_ok() else { return };
+        let Some(probe) = self.probes.proxy.take_ok() else { return };
 
-        adopt_proxy_info(&mut svc.settings.tmdb, info.as_ref());
+        adopt_proxy_info(&mut svc.settings.tmdb, &probe);
 
         svc.persist();
         self.check_tmdb(svc);
