@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-29
+
 ### Fixed
 
 - Release names no longer label HDRip or HDRezka as HDR, read a quality token inside a word such as `Ghosts` as `TS`, or cut off the end of an episode range like `[2-8 серии]`.
@@ -347,7 +349,8 @@ First public release
 - Settings checks for the TMDB key, the parser, and TorrServer, plus a speed test and cache clear.
 - Portable data: `settings.json` and `cinebox.sqlite` sit next to the executable.
 
-[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.15.2...HEAD
+[0.15.2]: https://github.com/iqhater/cinebox/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/iqhater/cinebox/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/iqhater/cinebox/compare/v0.14.2...v0.15.0
 [0.14.2]: https://github.com/iqhater/cinebox/compare/v0.14.1...v0.14.2
