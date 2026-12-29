@@ -38,10 +38,6 @@ pub(crate) fn catalog_items_from(
             continue;
         };
 
-        if seen.contains(&id) {
-            continue;
-        }
-
         if raw.media_type.as_deref() == Some("person") {
             continue;
         }
@@ -51,6 +47,10 @@ pub(crate) fn catalog_items_from(
         let Some(kind @ (MediaKind::Movie | MediaKind::Tv)) = kind else {
             continue;
         };
+
+        if seen.contains(&(kind, id)) {
+            continue;
+        }
 
         let title = match kind {
             MediaKind::Movie => raw.title.or(raw.name),
@@ -68,7 +68,7 @@ pub(crate) fn catalog_items_from(
             MediaKind::Person => None,
         };
 
-        seen.push(id);
+        seen.push((kind, id));
         out.push(CatalogItem {
             id: TmdbId::new(id),
             kind,
@@ -168,6 +168,38 @@ mod tests {
         assert_eq!(parsed.len(), 2);
         assert_eq!(parsed[0].kind, MediaKind::Movie);
         assert_eq!(parsed[0].year, Some(2023));
+        assert_eq!(parsed[1].kind, MediaKind::Tv);
+        assert_eq!(parsed[1].title, "Show");
+    }
+
+    #[test]
+    fn keeps_a_movie_and_a_show_with_the_same_id() {
+        let items = vec![
+            CatalogListItem {
+                id: Some(10),
+                title: Some(String::from("Film")),
+                media_type: Some(String::from("movie")),
+                ..Default::default()
+            },
+            CatalogListItem {
+                id: Some(10),
+                name: Some(String::from("Show")),
+                media_type: Some(String::from("tv")),
+                ..Default::default()
+            },
+            CatalogListItem {
+                id: Some(10),
+                title: Some(String::from("Film again")),
+                media_type: Some(String::from("movie")),
+                ..Default::default()
+            },
+        ];
+
+        let parsed = catalog_items_from(items, None, 20);
+
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].kind, MediaKind::Movie);
+        assert_eq!(parsed[0].title, "Film");
         assert_eq!(parsed[1].kind, MediaKind::Tv);
         assert_eq!(parsed[1].title, "Show");
     }
