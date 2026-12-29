@@ -99,6 +99,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.15.3" date="2026-12-29">
+      <url type="details">https://github.com/iqhater/cinebox/releases/tag/v0.15.3</url>
+      <description>
+        <p>Clearing the TMDB cache now resets the screens held in memory, the Now Playing section shelf refreshes on the fast schedule, movies and shows sharing an id no longer hide each other, the title bar respects right and top insets, root image paths are ignored, DoH answers in private ranges are dropped, and TMDB response bodies are capped at 16 MiB.</p>
+      </description>
+    </release>
     <release version="0.15.2" date="2026-12-29">
       <url type="details">https://github.com/iqhater/cinebox/releases/tag/v0.15.2</url>
       <description>

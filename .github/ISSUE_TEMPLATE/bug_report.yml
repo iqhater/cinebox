@@ -11,7 +11,7 @@ body:
     id: version
     attributes:
       label: Cinebox version
-      placeholder: "0.15.2"
+      placeholder: "0.15.3"
     validations:
       required: true
 

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-29
+
 ### Fixed
 
 - Clearing the TMDB cache in Settings now also drops the data screens still hold in memory and cancels loads still in flight, so pages fetch fresh data instead of showing the cleared cache.
@@ -359,7 +361,8 @@ First public release
 - Settings checks for the TMDB key, the parser, and TorrServer, plus a speed test and cache clear.
 - Portable data: `settings.json` and `cinebox.sqlite` sit next to the executable.
 
-[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.15.2...HEAD
+[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.15.3...HEAD
+[0.15.3]: https://github.com/iqhater/cinebox/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/iqhater/cinebox/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/iqhater/cinebox/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/iqhater/cinebox/compare/v0.14.2...v0.15.0
