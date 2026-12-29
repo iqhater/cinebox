@@ -80,6 +80,8 @@ impl TorrentsScreen {
             let same = state.matches(details.kind, details.id);
             if same {
                 state.movie = MovieBits::from_details(details);
+                state.year = details.year;
+                state.runtime_minutes = details.runtime_minutes;
                 self.details = Some(details.clone());
                 return;
             }
@@ -480,6 +482,8 @@ impl TorrentsScreen {
 
     fn poll_hits(&mut self, svc: &mut Services, ctx: &egui::Context) {
         if svc.settings.parser.url.trim().is_empty() {
+            // Drop the old result too, so that filling in a parser starts a fresh search.
+            self.hits.clear();
             if let Some(state) = &mut self.state {
                 state.set_hits(TorrentHits::Failed(needs_parser()));
             }
@@ -501,6 +505,9 @@ impl TorrentsScreen {
         let torr = jobs::TorrCtx::from(&svc.settings);
         let db = svc.db.clone();
         let Some(result) = self.hits.read_or_request(move || jobs::load_torrents(parser, torr, details, db)) else {
+            if let Some(state) = &mut self.state {
+                state.set_hits(TorrentHits::Loading);
+            }
             ctx.request_repaint();
             return;
         };
@@ -726,6 +733,70 @@ mod tests {
             visible: Vec::new(),
             rows: widgets::lazy_rows::LazyRows::default(),
         }
+    }
+
+    fn details(year: Option<u16>, runtime_minutes: Option<u32>) -> MediaDetails {
+        MediaDetails {
+            id: TmdbId::new(1),
+            kind: MediaKind::Movie,
+            title: String::from("Dune"),
+            original_title: None,
+            romanized_title: None,
+            original_language: None,
+            tagline: None,
+            overview: None,
+            year,
+            released: None,
+            status: None,
+            runtime_minutes,
+            number_of_seasons: None,
+            number_of_episodes: None,
+            certification: None,
+            vote: None,
+            budget: None,
+            genre_ids: Vec::new(),
+            genres: Vec::new(),
+            countries: Vec::new(),
+            poster_path: None,
+            backdrop_path: None,
+            directors: Vec::new(),
+            cast: Vec::new(),
+            collection: Vec::new(),
+            recommendations: Vec::new(),
+            similar: Vec::new(),
+            trailers: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn reopening_the_same_title_refreshes_its_year_and_runtime() {
+        let mut screen = TorrentsScreen::default();
+        screen.ensure_open(&details(Some(2021), Some(155)), &[]);
+
+        screen.ensure_open(&details(Some(2022), Some(160)), &[]);
+
+        let Some(state) = screen.state.as_ref() else { panic!("state stays open") };
+        assert_eq!(state.year, Some(2022));
+        assert_eq!(state.runtime_minutes, Some(160));
+        assert_eq!(state.movie.year, Some(2022));
+    }
+
+    #[test]
+    fn an_empty_parser_url_clears_the_finished_hits_job() {
+        let Ok(store) = db_block_on(Store::memory()) else { panic!("in-memory store") };
+        let mut svc = Services::test_with_db(std::sync::Arc::new(store));
+        let mut screen = TorrentsScreen {
+            state: Some(test_state(TorrentHits::Ready(Vec::new()))),
+            details: Some(details(Some(2021), Some(155))),
+            ..TorrentsScreen::default()
+        };
+        screen.hits.fill(Ok(Vec::new()));
+        let ctx = egui::Context::default();
+
+        screen.poll_hits(&mut svc, &ctx);
+
+        assert!(screen.hits.read().is_none(), "old parser results must not block a later search");
+        assert!(matches!(screen.state.as_ref().map(|state| &state.hits), Some(TorrentHits::Failed(_))));
     }
 
     #[test]

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `settings.json` is written atomically, and an unreadable or corrupt file is kept aside as `settings.json.bak` before defaults can overwrite it, so an interrupted save no longer loses all settings.
 - Error toasts fade out and disappear on their own without waiting for a mouse move or key press.
 - Switching to another episode or file in the player now saves its progress within the first seconds instead of skipping the first ten seconds.
+- The Torrents screen now picks up a parser configured after the "parser needed" error instead of staying on it, and reopening a title refreshes its year and runtime.
 
 ## [0.15.1] - 2026-12-29
 
