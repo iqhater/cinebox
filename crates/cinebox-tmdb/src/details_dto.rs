@@ -61,6 +61,23 @@ pub(crate) struct CollectionBody {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct TranslationsBody {
+    pub(crate) translations: Option<Vec<TranslationRaw>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct TranslationRaw {
+    pub(crate) iso_639_1: Option<String>,
+    pub(crate) iso_3166_1: Option<String>,
+    pub(crate) data: Option<TranslationData>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct TranslationData {
+    pub(crate) overview: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct MediaBody {
     pub(crate) id: Option<u32>,
     pub(crate) title: Option<String>,

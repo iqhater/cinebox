@@ -295,7 +295,11 @@ impl MediaScreen {
         let tmdb = svc.tmdb_ctx();
         let db = svc.db.clone();
         let cache = self.cache.disk.as_ref();
-        let fresh = cache.is_some_and(|hit| hit.is_fresh(media_ttl(&hit.value)));
+        // A card cached before the overview fallback may lack a description TMDB has.
+        let fresh = cache.is_some_and(|hit| {
+            hit.is_fresh(media_ttl(&hit.value))
+                && hit.value.overview.as_deref().is_some_and(|overview| !overview.trim().is_empty())
+        });
         let outcome = self.cache.resolve(fresh, move || jobs::load_media(tmdb, kind, id, db));
 
         if outcome.in_flight {

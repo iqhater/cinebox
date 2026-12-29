@@ -7,7 +7,8 @@ use cinebox_core::{
 use crate::Error;
 use crate::catalog_map::catalog_items_from;
 use crate::details_dto::{
-    CertDate, CombinedCredits, ContentRating, CreditRaw, CreditsBlock, MediaBody, PersonBody, ReleaseCountry, VideoRaw,
+    CertDate, CombinedCredits, ContentRating, CreditRaw, CreditsBlock, MediaBody, PersonBody, ReleaseCountry,
+    TranslationRaw, VideoRaw,
 };
 
 pub(crate) const MAX_CAST: usize = 20;
@@ -133,6 +134,78 @@ pub(crate) fn media_from_body(
         },
         collection_id,
     ))
+}
+
+/// Overview in another language when the requested one is missing or empty: TMDB keeps a translation
+/// record per language, and it can hold an empty `overview` while the original or English text is filled.
+/// Tried in order: the requested language (its region first), the original language, English, any
+/// translation.
+pub(crate) fn overview_from_translations(
+    translations: &[TranslationRaw],
+    language: Option<&str>,
+    original_language: Option<&str>,
+) -> Option<String> {
+    if let Some((wanted, region)) = language.and_then(split_language_tag)
+        && let Some(overview) = overview_for(translations, wanted, region)
+    {
+        return Some(overview);
+    }
+
+    if let Some((wanted, region)) = original_language.and_then(split_language_tag)
+        && let Some(overview) = overview_for(translations, wanted, region)
+    {
+        return Some(overview);
+    }
+
+    if let Some(overview) = overview_for(translations, "en", None) {
+        return Some(overview);
+    }
+
+    translations.iter().find_map(translation_overview).map(str::to_owned)
+}
+
+fn overview_for(translations: &[TranslationRaw], language: &str, region: Option<&str>) -> Option<String> {
+    if let Some(region) = region {
+        let exact = translations
+            .iter()
+            .filter(|row| row_is_language(row, language) && row_matches_region(row, region))
+            .find_map(translation_overview);
+
+        if let Some(overview) = exact {
+            return Some(overview.to_owned());
+        }
+    }
+
+    translations.iter().filter(|row| row_is_language(row, language)).find_map(translation_overview).map(str::to_owned)
+}
+
+fn split_language_tag(tag: &str) -> Option<(&str, Option<&str>)> {
+    let tag = tag.trim();
+    if tag.is_empty() {
+        return None;
+    }
+
+    let (language, region) = tag.split_once(['-', '_']).unwrap_or((tag, ""));
+    let language = language.trim();
+    if language.is_empty() {
+        return None;
+    }
+
+    Some((language, (!region.is_empty()).then_some(region)))
+}
+
+fn row_is_language(row: &TranslationRaw, language: &str) -> bool {
+    row.iso_639_1.as_deref().is_some_and(|code| code.eq_ignore_ascii_case(language))
+}
+
+fn row_matches_region(row: &TranslationRaw, region: &str) -> bool {
+    row.iso_3166_1.as_deref().is_some_and(|code| code.eq_ignore_ascii_case(region))
+}
+
+fn translation_overview(row: &TranslationRaw) -> Option<&str> {
+    let overview = row.data.as_ref()?.overview.as_deref()?;
+
+    (!overview.trim().is_empty()).then_some(overview)
 }
 
 fn pick_certification(body: &MediaBody, language: Option<&str>) -> Option<String> {
@@ -283,7 +356,7 @@ pub(crate) fn person_from_body(body: PersonBody) -> Result<PersonDetails, Error>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::details_dto::{MediaBody, PersonBody, VideoRaw};
+    use crate::details_dto::{MediaBody, PersonBody, TranslationData, VideoRaw};
 
     #[test]
     fn parses_youtube_trailers_only() {
@@ -446,5 +519,59 @@ mod tests {
 
         assert_eq!(details.credits.len(), 1);
         assert_eq!(details.credits[0].title, "Dune");
+    }
+
+    fn translation(language: &str, region: &str, overview: Option<&str>) -> TranslationRaw {
+        TranslationRaw {
+            iso_639_1: Some(String::from(language)),
+            iso_3166_1: Some(String::from(region)),
+            data: Some(TranslationData { overview: overview.map(str::to_owned) }),
+        }
+    }
+
+    #[test]
+    fn empty_overview_falls_back_to_the_original_or_english_translation() {
+        let translations = vec![translation("ru", "RU", Some("   ")), translation("en", "US", Some("Sand."))];
+
+        let overview = overview_from_translations(&translations, Some("ru-RU"), Some("en"));
+
+        assert_eq!(overview.as_deref(), Some("Sand."));
+    }
+
+    #[test]
+    fn overview_prefers_the_requested_language_with_its_region() {
+        let translations = vec![
+            translation("ru", "BY", Some("Пясок.")),
+            translation("ru", "RU", Some("Песок.")),
+            translation("uk", "UA", Some("Пісок.")),
+            translation("ja", "JP", Some("砂。")),
+        ];
+
+        let exact = overview_from_translations(&translations, Some("ru-RU"), Some("ja"));
+        assert_eq!(exact.as_deref(), Some("Песок."));
+
+        let same_language = overview_from_translations(&translations, Some("ru-UA"), Some("ja"));
+        assert_eq!(same_language.as_deref(), Some("Пясок."));
+
+        let original = overview_from_translations(&translations, Some("de-DE"), Some("ja"));
+        assert_eq!(original.as_deref(), Some("砂。"));
+    }
+
+    #[test]
+    fn overview_uses_english_then_any_non_empty_translation() {
+        let with_original = vec![translation("fr", "FR", Some("Sable.")), translation("en", "US", Some("Sand."))];
+        let original = overview_from_translations(&with_original, Some("de-DE"), Some("fr"));
+        assert_eq!(original.as_deref(), Some("Sable."));
+
+        let english = overview_from_translations(&with_original, Some("de-DE"), Some("ja"));
+        assert_eq!(english.as_deref(), Some("Sand."));
+
+        let only_other = vec![translation("fr", "FR", Some("Sable.")), translation("en", "US", Some(""))];
+        let any = overview_from_translations(&only_other, Some("de-DE"), Some("en"));
+        assert_eq!(any.as_deref(), Some("Sable."));
+
+        let empty = vec![translation("ru", "RU", Some("")), translation("en", "US", None)];
+        assert_eq!(overview_from_translations(&empty, Some("ru-RU"), Some("en")), None);
+        assert_eq!(overview_from_translations(&[], Some("ru-RU"), Some("en")), None);
     }
 }

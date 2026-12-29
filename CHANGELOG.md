@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Movie and TV pages no longer leave the description empty when TMDB has no overview in the interface language: the original or English translation is shown instead.
+
 ## [0.15.0] - 2026-12-25
 
 ### Added
