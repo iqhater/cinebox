@@ -99,6 +99,12 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.15.1" date="2026-12-29">
+      <url type="details">https://github.com/iqhater/cinebox/releases/tag/v0.15.1</url>
+      <description>
+        <p>TMDB descriptions fill in from translations, parser errors hide API keys, a failed load stops the old file, scrolling keeps every wheel event, movies with numbers in their file names keep their position, and the TMDB proxy host check follows the URL parser.</p>
+      </description>
+    </release>
     <release version="0.15.0" date="2026-12-25">
       <url type="details">https://github.com/iqhater/cinebox/releases/tag/v0.15.0</url>
       <description>

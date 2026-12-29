@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-29
+
 ### Fixed
 
 - Movie and TV pages no longer leave the description empty when TMDB has no overview in the interface language: the original or English translation is shown instead.
@@ -334,7 +336,8 @@ First public release
 - Settings checks for the TMDB key, the parser, and TorrServer, plus a speed test and cache clear.
 - Portable data: `settings.json` and `cinebox.sqlite` sit next to the executable.
 
-[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/iqhater/cinebox/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/iqhater/cinebox/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/iqhater/cinebox/compare/v0.14.2...v0.15.0
 [0.14.2]: https://github.com/iqhater/cinebox/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/iqhater/cinebox/compare/v0.14.0...v0.14.1
