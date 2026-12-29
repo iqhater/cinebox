@@ -114,7 +114,6 @@ impl App {
 
         match change {
             TmdbChange::KeyCleared => {
-                self.forget_live_tmdb();
                 self.services.clear_tmdb_cache();
             }
             TmdbChange::Catalog => {
@@ -139,7 +138,7 @@ impl App {
         ]
     }
 
-    fn forget_live_tmdb(&mut self) {
+    pub(super) fn forget_live_tmdb(&mut self) {
         for screen in self.live_tmdb_screens() {
             screen.forget_live();
         }

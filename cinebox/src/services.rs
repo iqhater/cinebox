@@ -41,6 +41,7 @@ pub(crate) struct Services {
     pub youtube: Arc<cinebox_youtube::Resolver>,
     watched: HashSet<(MediaKind, TmdbId)>,
     home_needs_refresh: bool,
+    tmdb_needs_reset: bool,
     keyless_refusal: jobs::KeylessRefusal,
     torr_sync: Bind<jobs::SyncOutcome, jobs::JobError>,
     torr_sync_at: Option<f64>,
@@ -74,6 +75,7 @@ impl Services {
             youtube: youtube::resolver(),
             watched,
             home_needs_refresh: false,
+            tmdb_needs_reset: false,
             keyless_refusal: jobs::KeylessRefusal::default(),
             torr_sync: Bind::new(true),
             torr_sync_at: None,
@@ -101,6 +103,7 @@ impl Services {
             youtube: Arc::new(cinebox_youtube::Resolver::new("http://127.0.0.1:9", None)),
             watched: HashSet::new(),
             home_needs_refresh: false,
+            tmdb_needs_reset: false,
             keyless_refusal: jobs::KeylessRefusal::default(),
             torr_sync: Bind::new(true),
             torr_sync_at: None,
@@ -212,7 +215,7 @@ impl Services {
             }
         }
         self.images.clear();
-        self.home_needs_refresh = true;
+        self.tmdb_needs_reset = true;
     }
 
     /// Surface boot failures that would otherwise only show inside the settings drawer.
@@ -228,6 +231,12 @@ impl Services {
 
     pub(crate) fn take_home_refresh(&mut self) -> bool {
         std::mem::take(&mut self.home_needs_refresh)
+    }
+
+    /// Whether the viewer cleared the TMDB cache since the last check, so the
+    /// screens drop what they still hold in memory.
+    pub(crate) fn take_tmdb_reset(&mut self) -> bool {
+        std::mem::take(&mut self.tmdb_needs_reset)
     }
 
     /// What a TMDB job needs from the current settings.
@@ -413,6 +422,21 @@ mod tests {
 
         assert!(svc.torr_sync.is_idle());
         assert_eq!(svc.torr_sync_at, None);
+
+        Ok(())
+    }
+
+    #[test]
+    fn clearing_the_tmdb_cache_resets_live_screens() -> Result<(), StoreError> {
+        let db = Arc::new(db_block_on(Store::memory())?);
+        let mut svc = Services::test_with_db(db);
+
+        assert!(!svc.take_tmdb_reset());
+
+        svc.clear_tmdb_cache();
+
+        assert!(svc.take_tmdb_reset());
+        assert!(!svc.take_tmdb_reset());
 
         Ok(())
     }

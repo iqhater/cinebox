@@ -8,6 +8,13 @@ use egui_async::Bind;
 
 use crate::services::jobs::JobError;
 
+/// A bind that physically cancels its background load when cleared or replaced.
+fn aborting_bind<T: 'static, E: 'static>() -> Bind<T, E> {
+    let mut bind = Bind::new(true);
+    bind.set_abort(true);
+    bind
+}
+
 /// Screen-side SWR state: live bind, async disk snapshot, language tracking.
 ///
 /// The disk snapshot is loaded off the UI thread through its own `Bind`;
@@ -32,18 +39,19 @@ impl<T: Send + 'static, D: Send + 'static> Cached<T, D> {
     #[must_use]
     pub(super) fn new() -> Self {
         Self {
-            bind: Bind::new(true),
+            bind: aborting_bind(),
             disk: None,
-            disk_bind: Bind::new(true),
+            disk_bind: aborting_bind(),
             disk_checked: false,
             lang: None,
             force_refresh: false,
         }
     }
 
-    /// New subject: drop live and disk state without forcing a network reload.
+    /// New subject: cancel in-flight loads and drop live and disk state without
+    /// forcing a network reload.
     pub(super) fn reset(&mut self) {
-        self.bind = Bind::new(true);
+        self.bind.clear();
         self.disk_bind.clear();
         self.disk = None;
         self.disk_checked = false;
@@ -184,4 +192,46 @@ where
     }
 
     Outcome { view: Swr::Pending, from_network: false, in_flight: true }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::*;
+
+    struct DropFlag(Arc<AtomicBool>);
+
+    impl Drop for DropFlag {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn reset_cancels_the_in_flight_load() {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let flag = DropFlag(Arc::clone(&cancelled));
+        let mut cached = Cached::<(), ()>::new();
+
+        let outcome = cached.resolve(false, move || async move {
+            let _flag = flag;
+            std::future::pending::<Result<(), JobError>>().await
+        });
+        assert!(outcome.in_flight);
+
+        cached.reset();
+
+        let is_cancelled = egui_async::bind::ASYNC_RUNTIME.block_on(async {
+            for _ in 0..1000 {
+                if cancelled.load(Ordering::SeqCst) {
+                    return true;
+                }
+                tokio::task::yield_now().await;
+            }
+            false
+        });
+        assert!(is_cancelled, "reset must cancel the background load");
+    }
 }
