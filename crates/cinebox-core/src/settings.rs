@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -69,6 +69,12 @@ pub enum SettingsError {
     },
     #[error("failed to write settings to {}", .path.display())]
     Write {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("failed to keep unreadable settings {} aside", .path.display())]
+    KeepAside {
         path: PathBuf,
         #[source]
         source: io::Error,
@@ -594,7 +600,29 @@ impl SettingsStore {
         serde_json::from_str(&json).map_err(|source| SettingsError::Parse { path: self.path.clone(), source })
     }
 
-    /// Create parent dirs and write pretty JSON.
+    /// Where an unreadable file is kept before defaults replace it.
+    #[must_use]
+    pub fn backup_path(&self) -> PathBuf {
+        let mut name = self.path.file_name().unwrap_or_default().to_os_string();
+        name.push(".bak");
+
+        self.path.with_file_name(name)
+    }
+
+    /// Move a file that failed to load aside, so that saving defaults does not overwrite the only copy.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SettingsError::KeepAside`] when the file cannot be moved.
+    pub fn keep_unreadable_aside(&self) -> Result<PathBuf, SettingsError> {
+        let backup = self.backup_path();
+        fs::rename(&self.path, &backup)
+            .map_err(|source| SettingsError::KeepAside { path: self.path.clone(), source })?;
+
+        Ok(backup)
+    }
+
+    /// Create parent dirs and write pretty JSON atomically: a crash or a full disk leaves the old file whole.
     ///
     /// # Errors
     ///
@@ -606,9 +634,33 @@ impl SettingsStore {
         }
 
         let json = serde_json::to_string_pretty(settings).map_err(|source| SettingsError::Serialize { source })?;
+        let temp = self.temp_path();
 
-        fs::write(&self.path, json).map_err(|source| SettingsError::Write { path: self.path.clone(), source })
+        match write_atomic(&temp, &self.path, json.as_bytes()) {
+            Ok(()) => Ok(()),
+            Err(source) => {
+                drop(fs::remove_file(&temp));
+                Err(SettingsError::Write { path: self.path.clone(), source })
+            }
+        }
     }
+
+    fn temp_path(&self) -> PathBuf {
+        let mut name = self.path.file_name().unwrap_or_default().to_os_string();
+        name.push(".tmp");
+
+        self.path.with_file_name(name)
+    }
+}
+
+/// Writes the whole file under a temporary name, flushes it, then swaps it in.
+fn write_atomic(temp: &Path, target: &Path, contents: &[u8]) -> io::Result<()> {
+    let mut file = fs::File::create(temp)?;
+    file.write_all(contents)?;
+    file.sync_all()?;
+    drop(file);
+
+    fs::rename(temp, target)
 }
 
 #[cfg(test)]
@@ -631,6 +683,46 @@ mod tests {
 
             assert_eq!(torrserver.is_tracking_position(), expected, "{track_timecode} {sync_history}");
         }
+    }
+
+    #[test]
+    fn save_replaces_the_file_and_leaves_no_temp_file() -> Result<(), SettingsError> {
+        let path = temp_settings_path();
+        let store = SettingsStore::from_path(path.clone());
+        let mut settings = Settings::default();
+        settings.player.volume = 40.0;
+
+        store.save(&settings)?;
+        settings.player.volume = 60.0;
+        store.save(&settings)?;
+
+        assert_eq!(store.load()?, settings);
+        assert!(!store.temp_path().exists(), "the temporary file must be moved into place");
+        fs::remove_file(&path).map_err(|source| SettingsError::Write { path, source })?;
+
+        Ok(())
+    }
+
+    #[test]
+    fn an_unreadable_file_is_moved_aside() -> Result<(), SettingsError> {
+        let path = temp_settings_path();
+        let store = SettingsStore::from_path(path.clone());
+        fs::write(&path, "{ broken").map_err(|source| SettingsError::Write { path: path.clone(), source })?;
+
+        let backup = store.keep_unreadable_aside()?;
+
+        assert!(!path.exists());
+        assert_eq!(backup, store.backup_path());
+        let kept = fs::read_to_string(&backup).unwrap_or_default();
+        assert_eq!(kept, "{ broken");
+        store.save(&Settings::default())?;
+        assert!(path.exists(), "defaults save again after the unreadable file is kept");
+        assert_eq!(fs::read_to_string(&backup).unwrap_or_default(), "{ broken");
+
+        fs::remove_file(&path).map_err(|source| SettingsError::Write { path: path.clone(), source })?;
+        fs::remove_file(&backup).map_err(|source| SettingsError::KeepAside { path: backup, source })?;
+
+        Ok(())
     }
 
     #[test]
