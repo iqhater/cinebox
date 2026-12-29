@@ -1,5 +1,7 @@
 //! Non-blocking toasts. Colors come from [`crate::theme::Theme`].
 
+use std::time::Duration;
+
 use egui::{Align2, Area, Color32, Frame, Id, Order, Sense, Vec2, vec2};
 
 use crate::theme::{self, Theme};
@@ -111,9 +113,22 @@ impl Toasts {
                 }
             });
 
-        if self.items.iter().any(|t| now - t.born > HOLD_SECS - FADE_SECS) {
-            ctx.request_repaint();
+        match self.next_repaint_in(now) {
+            Some(delay) => ctx.request_repaint_after(delay),
+            None => ctx.request_repaint(),
         }
+    }
+
+    /// How long until the oldest toast starts fading, or `None` while one is fading and every frame repaints.
+    fn next_repaint_in(&self, now: f64) -> Option<Duration> {
+        let age = |toast: &Toast| (now - toast.born).max(0.0);
+        if self.items.iter().any(|toast| age(toast) > HOLD_SECS - FADE_SECS) {
+            return None;
+        }
+
+        let oldest = self.items.iter().map(age).fold(0.0, f64::max);
+
+        Some(Duration::from_secs_f64((HOLD_SECS - FADE_SECS - oldest).max(0.0)))
     }
 }
 
@@ -169,5 +184,21 @@ mod tests {
 
         assert_eq!(toasts.items.len(), 1);
         assert!((toasts.items[0].born - 2.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_held_toast_schedules_a_repaint_for_its_fade() {
+        let mut toasts = Toasts::default();
+        toasts.error("Network failed", 1.0);
+
+        let delay = toasts.next_repaint_in(1.0).unwrap_or_else(|| panic!("a held toast schedules a frame"));
+        assert!((delay.as_secs_f64() - (HOLD_SECS - FADE_SECS)).abs() < 1e-9, "{delay:?}");
+
+        let fade_start = toasts
+            .next_repaint_in(1.0 + HOLD_SECS - FADE_SECS)
+            .unwrap_or_else(|| panic!("the frame at the fade start is scheduled"));
+        assert!(fade_start.is_zero());
+
+        assert!(toasts.next_repaint_in(1.0 + HOLD_SECS - FADE_SECS + 0.01).is_none(), "fading repaints every frame");
     }
 }

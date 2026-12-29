@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Release names no longer label HDRip or HDRezka as HDR, read a quality token inside a word such as `Ghosts` as `TS`, or cut off the end of an episode range like `[2-8 серии]`.
 - A single failed or timed-out check of a TMDB proxy no longer switches keyless mode off: only a definite answer from the server changes it.
 - `settings.json` is written atomically, and an unreadable or corrupt file is kept aside as `settings.json.bak` before defaults can overwrite it, so an interrupted save no longer loses all settings.
+- Error toasts fade out and disappear on their own without waiting for a mouse move or key press.
 
 ## [0.15.1] - 2026-12-29
 
