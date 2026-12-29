@@ -44,7 +44,7 @@ pub(crate) fn header(ui: &mut Ui, theme: &Theme, is_settings_open: bool, search:
     let height = bar_height(ui.ctx(), theme);
     let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let edge = crate::platform::edge_inset(ui.ctx());
-    let controls = bar - Margin::symmetric(edge.left, 0);
+    let controls = control_rect(bar, edge);
 
     ui.painter().rect_filled(bar, 0.0, theme.chrome_bg);
     ui.painter().hline(bar.x_range(), bar.bottom() - 1.0, theme.edge());
@@ -87,6 +87,11 @@ pub(crate) fn header(ui: &mut Ui, theme: &Theme, is_settings_open: bool, search:
     action
 }
 
+/// The bar's controls area inside the system edge insets; the background still reaches the edges.
+fn control_rect(bar: Rect, edge: Margin) -> Rect {
+    bar - Margin { left: edge.left, right: edge.right, top: edge.top, bottom: 0 }
+}
+
 /// Height of the bar [`header`] draws; the rail and drawers start below it.
 #[must_use]
 pub(crate) fn bar_height(ctx: &egui::Context, theme: &Theme) -> f32 {
@@ -101,7 +106,7 @@ fn compact_header(ui: &mut Ui, theme: &Theme, search: &mut SearchBar) -> Option<
     let ctx = ui.ctx().clone();
     let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), bar_height(&ctx, theme)), Sense::hover());
     let edge = crate::platform::edge_inset(&ctx);
-    let controls = bar - Margin { left: edge.left, right: edge.right, top: edge.top, bottom: 0 };
+    let controls = control_rect(bar, edge);
 
     ui.painter().rect_filled(bar, 0.0, theme.chrome_bg);
     ui.painter().hline(bar.x_range(), bar.bottom() - 1.0, theme.edge());
@@ -329,4 +334,22 @@ fn icon_btn(ui: &mut Ui, theme: &Theme, icon: MaterialIcon, hint: &str, look: Ch
     };
 
     button::ghost(ui, theme, &ghost)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn control_rect_keeps_clear_of_every_edge() {
+        let bar = Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 80.0));
+        let edge = Margin { left: 12, right: 40, top: 24, bottom: 0 };
+
+        let controls = control_rect(bar, edge);
+
+        assert_eq!(controls.left(), 12.0);
+        assert_eq!(controls.right(), 760.0);
+        assert_eq!(controls.top(), 24.0);
+        assert_eq!(controls.bottom(), 80.0);
+    }
 }
