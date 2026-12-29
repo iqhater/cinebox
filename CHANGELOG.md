@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Clearing the TMDB cache in Settings now also drops the data screens still hold in memory and cancels loads still in flight, so pages fetch fresh data instead of showing the cleared cache.
+- The Now Playing shelf on section pages now refreshes on the same 3-hour schedule as the Now Playing home row instead of being kept for 18 hours.
 
 ## [0.15.2] - 2026-12-29
 
