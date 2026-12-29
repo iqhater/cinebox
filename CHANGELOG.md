@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When the next file or trailer fails to load, the player stops the file that was playing instead of keeping it on screen under the error.
 - Scrolling with a high-resolution wheel or touchpad no longer drops wheel events that arrive in the same frame, so shelves and pages follow the full gesture.
 - Movies whose file name starts with a number, such as `300 (2006).mkv`, keep their playback position and file list instead of being treated as an episode.
+- A TMDB proxy address on plain HTTP can no longer pass the local-network check with a backslash before `@` while the client connects to a remote host.
 
 ## [0.15.0] - 2026-12-25
 

@@ -122,29 +122,23 @@ pub(crate) fn doh_url_ok(url: &str) -> bool {
 /// Empty means the official TMDB.
 #[must_use]
 pub(crate) fn tmdb_url_ok(url: &str) -> bool {
-    if url.is_empty() || url.starts_with("https://") {
+    if url.is_empty() {
         return true;
     }
 
-    let Some(rest) = url.strip_prefix("http://") else { return false };
+    // Parse like the HTTP client does: a manual split on `/` and `@` reads
+    // `http://remote.example\@localhost` as local, while the client connects to `remote.example`.
+    let Ok(parsed) = reqwest::Url::parse(url) else { return false };
 
-    is_local_host(url_host(rest))
-}
-
-/// The host of an address without its scheme: no user, port, path or IPv6 brackets.
-fn url_host(rest: &str) -> &str {
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host_port = authority.rsplit('@').next().unwrap_or_default();
-
-    if let Some(bracketed) = host_port.strip_prefix('[') {
-        return bracketed.split(']').next().unwrap_or_default();
+    match parsed.scheme() {
+        "https" => parsed.host_str().is_some(),
+        "http" => parsed.host_str().is_some_and(is_local_host),
+        _ => false,
     }
-
-    host_port.split(':').next().unwrap_or_default()
 }
 
 fn is_local_host(host: &str) -> bool {
-    let host = host.to_ascii_lowercase();
+    let host = host.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
     let is_local_name = host == "localhost" || LOCAL_SUFFIXES.iter().any(|suffix| host.ends_with(suffix));
     if is_local_name {
         return true;
@@ -205,5 +199,33 @@ mod tests {
         assert!(doh_url_ok(""));
         assert!(doh_url_ok("https://dns.example/dns-query"));
         assert!(!doh_url_ok("http://dns.example/dns-query"));
+    }
+
+    #[test]
+    fn tmdb_url_allows_https_and_local_http() {
+        assert!(tmdb_url_ok(""));
+        assert!(tmdb_url_ok("https://tmdb.example"));
+        assert!(tmdb_url_ok("https://tmdb.example:8443/api"));
+        assert!(tmdb_url_ok("http://localhost:8080"));
+        assert!(tmdb_url_ok("http://example.localhost:8080"));
+        assert!(tmdb_url_ok("http://127.0.0.1:8080"));
+        assert!(tmdb_url_ok("http://192.168.1.10:8080"));
+        assert!(tmdb_url_ok("http://[::1]:8080"));
+        assert!(tmdb_url_ok("http://user:pass@localhost:8080"));
+    }
+
+    #[test]
+    fn tmdb_url_rejects_remote_http() {
+        assert!(!tmdb_url_ok("http://tmdb.example"));
+        assert!(!tmdb_url_ok("http://localhost.example.com"));
+        assert!(!tmdb_url_ok("http://192.168.1.10.example.com"));
+        assert!(!tmdb_url_ok("ftp://localhost/"));
+        assert!(!tmdb_url_ok("tmdb.example"));
+    }
+
+    #[test]
+    fn tmdb_url_rejects_a_backslash_before_an_at_sign_hiding_the_real_host() {
+        assert!(!tmdb_url_ok("http://tmdb.example\\@localhost"));
+        assert!(!tmdb_url_ok("http://tmdb.example\\@127.0.0.1:8080"));
     }
 }
