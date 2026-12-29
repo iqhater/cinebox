@@ -20,12 +20,11 @@ pub fn tmdb_image_url(path: Option<&str>, size: &str) -> Option<String> {
 /// Canonical TMDB file path (`/abc.jpg`), or `None` if empty.
 #[must_use]
 pub fn normalize_tmdb_path(path: Option<&str>) -> Option<String> {
-    let path = path?.trim();
+    let path = path?.trim().trim_start_matches('/');
     if path.is_empty() {
         return None;
     }
 
-    let path = path.trim_start_matches('/');
     Some(format!("/{path}"))
 }
 
@@ -216,6 +215,16 @@ mod tests {
             parse_tmdb_image_url("https://image.tmdb.org/t/p/w500/abc.jpg"),
             Some((String::from("w500"), String::from("/abc.jpg")))
         );
+    }
+
+    #[test]
+    fn tmdb_path_root_is_not_a_file() {
+        assert_eq!(normalize_tmdb_path(None), None);
+        assert_eq!(normalize_tmdb_path(Some("")), None);
+        assert_eq!(normalize_tmdb_path(Some("/")), None);
+        assert_eq!(normalize_tmdb_path(Some("///")), None);
+        assert_eq!(normalize_tmdb_path(Some(" /abc.jpg ")), Some(String::from("/abc.jpg")));
+        assert_eq!(normalize_tmdb_path(Some("abc.jpg")), Some(String::from("/abc.jpg")));
     }
 
     #[test]

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Now Playing shelf on section pages now refreshes on the same 3-hour schedule as the Now Playing home row instead of being kept for 18 hours.
 - Movies and TV shows that share the same TMDB id no longer hide each other in rows and credits: duplicates are dropped only when both kind and id match.
 - The title bar on TV, desktop and tablets now keeps its controls clear of the right and top system insets as well as the left, so search and window buttons no longer sit under a display cutout or overscan edge.
+- A TMDB image path of just `/` or only slashes is now treated as missing instead of a file path, so no broken image URL or cache entry is built from it.
 
 ## [0.15.2] - 2026-12-29
 
