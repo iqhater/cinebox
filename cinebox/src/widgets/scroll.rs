@@ -708,10 +708,11 @@ fn apply_wheel(ui: &Ui, enabled: Vec2b, coast: &mut Coast) {
             .collect()
     });
 
+    if impulses.is_empty() || mark_wheel_taken(ui) {
+        return;
+    }
+
     for dvel in impulses {
-        if mark_wheel_taken(ui) {
-            continue;
-        }
         coast.impulse(dvel, enabled);
     }
 }
@@ -769,6 +770,32 @@ mod tests {
         let a = Id::new("cinebox-scroll-page");
         let b = Id::new("cinebox-scroll-page");
         assert_eq!(a, b);
+    }
+
+    /// A wheel gesture often arrives as several events in one frame; none of them may be dropped.
+    #[test]
+    fn every_wheel_impulse_in_a_frame_is_applied_to_the_first_area_only() {
+        let ctx = Context::default();
+        let wheel = || Event::MouseWheel {
+            unit: MouseWheelUnit::Line,
+            delta: vec2(0.0, -1.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: Modifiers::NONE,
+        };
+        let input = egui::RawInput { events: vec![wheel(), wheel()], ..egui::RawInput::default() };
+
+        let enabled = Vec2b::new(false, true);
+        let mut first = Coast::default();
+        let mut second = Coast::default();
+        let mut output = ctx.run_ui(input, |ui| {
+            apply_wheel(ui, enabled, &mut first);
+            apply_wheel(ui, enabled, &mut second);
+        });
+        output.textures_delta.clear();
+
+        let one_notch = 60.0 * WHEEL_GAIN;
+        assert!((first.vel.y - 2.0 * one_notch).abs() < 0.01, "both notches must add up, got {}", first.vel.y);
+        assert_eq!(second.vel, Vec2::ZERO, "a second area must not take the same wheel");
     }
 
     #[test]
