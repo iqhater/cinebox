@@ -13,6 +13,7 @@ search:
   placeholder: "Search"
   voice: "Search by voice"
   listening: "Listening…"
+  clear: "Clear search"
   movies: "Movies"
   tv: "Series"
   actors: "Actors"

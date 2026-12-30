@@ -197,7 +197,7 @@ fn the_settings_drawer_keeps_the_dpad_and_gives_it_back() -> Result<(), StoreErr
 #[test]
 fn the_search_field_takes_arrows_only_while_typing() -> Result<(), StoreError> {
     let mut tv = home_tv()?;
-    let [field, _] = search::stop_ids();
+    let [field, ..] = search::stop_ids();
     tv.focus_on(field);
 
     tv.press(Arrow::Down.key());
@@ -223,7 +223,7 @@ fn the_search_field_takes_arrows_only_while_typing() -> Result<(), StoreError> {
 #[test]
 fn down_while_typing_leaves_the_search_field() -> Result<(), StoreError> {
     let mut tv = home_tv()?;
-    let [field, _] = search::stop_ids();
+    let [field, ..] = search::stop_ids();
     tv.focus_on(field);
     tv.press(Key::Enter);
 

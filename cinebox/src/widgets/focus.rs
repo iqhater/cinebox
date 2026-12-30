@@ -19,7 +19,7 @@ use egui::{Context, EventFilter, Id, LayerId, PointerButton, Pos2, Rect, Respons
 use crate::platform::{self, UiSound};
 use crate::widgets::scroll;
 
-pub(crate) use edit_gate::{edit_done, edit_gate, field_stop};
+pub(crate) use edit_gate::{edit_done, edit_gate, edit_gate_with_ring, field_stop};
 pub(crate) use frame::{begin_frame, end_frame};
 
 /// A focusable widget seen this frame, in creation (reading) order.

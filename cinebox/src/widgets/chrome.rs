@@ -74,8 +74,8 @@ pub(crate) fn header(ui: &mut Ui, theme: &Theme, is_settings_open: bool, search:
                     action = Some(nav);
                 }
 
-                let [field, mic] = search::stop_ids();
-                let mut stops = vec![field, mic];
+                let [field, clear, mic] = search::stop_ids();
+                let mut stops = vec![field, clear, mic];
                 if let Some(id) = settings_id {
                     stops.push(id);
                 }
@@ -116,8 +116,8 @@ fn compact_header(ui: &mut Ui, theme: &Theme, search: &mut SearchBar) -> Option<
     let field_max = pos2(controls.right() - COMPACT_PAD, field_top + COMPACT_SEARCH_H);
     let action = search.show(ui, theme, Rect::from_min_max(field_min, field_max));
 
-    let [field, mic] = search::stop_ids();
-    focus::group(&ctx, vec![field, mic], field);
+    let [field, clear, mic] = search::stop_ids();
+    focus::group(&ctx, vec![field, clear, mic], field);
 
     action
 }

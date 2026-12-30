@@ -13,6 +13,7 @@ search:
   placeholder: "Поиск"
   voice: "Голосовой поиск"
   listening: "Слушаю…"
+  clear: "Очистить поиск"
   movies: "Фильмы"
   tv: "Сериалы"
   actors: "Актёры"
