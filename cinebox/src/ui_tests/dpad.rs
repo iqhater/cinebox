@@ -324,7 +324,7 @@ impl Tv {
             labels.insert(node.locate().0, label);
         }
 
-        let [field, _] = crate::widgets::search::stop_ids();
+        let [field, ..] = crate::widgets::search::stop_ids();
         let header = focus::group_of(ctx, field);
         let mut seen = HashMap::<String, usize>::new();
         let mut stops = Vec::with_capacity(placed.len());

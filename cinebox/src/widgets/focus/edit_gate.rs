@@ -15,17 +15,23 @@ pub(crate) struct EditGate {
 
 /// `rect` covers the whole field, `edit_id` is its `TextEdit`'s id.
 pub(crate) fn edit_gate(ui: &mut Ui, rect: Rect, edit_id: Id) -> EditGate {
+    edit_gate_with_ring(ui, rect, rect, edit_id)
+}
+
+/// Like [`edit_gate`], with the focus ring drawn around `ring` rather than the
+/// stop: the search field's stop ends before its clear button.
+pub(crate) fn edit_gate_with_ring(ui: &mut Ui, stop_rect: Rect, ring: Rect, edit_id: Id) -> EditGate {
     if !directional(ui.ctx()) {
         return EditGate { interactive: true, stop: None };
     }
 
     let editing = ui.ctx().memory(|mem| mem.has_focus(edit_id));
     if editing {
-        ring_around_field(ui, edit_id, rect);
+        ring_around_field(ui, edit_id, ring);
         return EditGate { interactive: true, stop: None };
     }
 
-    let stop = ui.interact(rect, field_stop(edit_id), Sense::click());
+    let stop = ui.interact(stop_rect, field_stop(edit_id), Sense::click());
     track(&stop);
 
     let start = stop.clicked();
@@ -33,7 +39,7 @@ pub(crate) fn edit_gate(ui: &mut Ui, rect: Rect, edit_id: Id) -> EditGate {
         // The OK that opened the field would also end typing in it.
         ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
         ui.ctx().memory_mut(|mem| mem.request_focus(edit_id));
-        ring_around_field(ui, edit_id, rect);
+        ring_around_field(ui, edit_id, ring);
     }
 
     EditGate { interactive: start, stop: Some(stop) }

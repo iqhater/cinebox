@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The search field now has a clear button on its right edge for mouse, touch and the remote's D-pad: it erases the query, stops voice input and keeps the field ready for a new search.
+
 ## [0.16.1] - 2026-12-30
 
 ### Fixed

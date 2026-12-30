@@ -72,6 +72,42 @@ fn header_search_enter_opens_search() {
 }
 
 #[test]
+fn header_search_clear_button_clears_the_text() {
+    let mut harness = header_harness();
+    let placeholder = t!("search.placeholder");
+    let clear = t!("search.clear");
+
+    assert!(harness.query_by_label(clear.as_ref()).is_none(), "an empty field has nothing to clear");
+
+    harness.get_by_role_and_label(Role::TextInput, placeholder.as_ref()).click();
+    harness.run();
+    let field = harness.get_by_role_and_label(Role::TextInput, placeholder.as_ref());
+    field.focus();
+    field.type_text("dune");
+    harness.run();
+    assert_eq!(harness.state().search.query, "dune");
+
+    let clear_button = harness.get_by_role_and_label(Role::Button, clear.as_ref());
+    let clear_rect = clear_button.rect();
+    let edit_rect = harness.get_by_role_and_label(Role::TextInput, placeholder.as_ref()).rect();
+    let field_right = HEADER_HARNESS.x / 2.0 + search::SEARCH_W / 2.0;
+    let inset = field_right - clear_rect.right();
+
+    assert!(clear_rect.left() >= edit_rect.right(), "the clear button sits right of the typing area");
+    assert!(inset > 0.0 && inset < 8.0, "the clear button is inset {inset} from the field's edge");
+
+    clear_button.click();
+    harness.run();
+
+    assert!(harness.state().search.query.is_empty(), "the click clears the query");
+    assert!(harness.query_by_label(clear.as_ref()).is_none(), "the button goes away with the text");
+    assert!(
+        harness.get_by_role_and_label(Role::TextInput, placeholder.as_ref()).is_focused(),
+        "typing goes on in the field"
+    );
+}
+
+#[test]
 fn header_history_click_opens_search() {
     let mut harness = header_harness_with(false, SearchBar::with_history(vec![String::from("dune")]));
 

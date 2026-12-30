@@ -844,6 +844,29 @@ fn keyboard_search_key_submits_the_query() {
 }
 
 #[test]
+fn remote_clears_the_search_with_the_button_inside_the_field() {
+    let mut harness = harness(search_ui);
+    harness.state_mut().search.query = String::from("дюна");
+    settle(&mut harness);
+
+    let [field, clear, _] = search::stop_ids();
+    press(&mut harness, Key::ArrowRight);
+    assert_eq!(harness.ctx.memory(egui::Memory::focused), Some(field), "the field is placed first");
+
+    press(&mut harness, Key::ArrowRight);
+    assert_eq!(harness.ctx.memory(egui::Memory::focused), Some(clear), "the clear button is next to the field");
+
+    press(&mut harness, Key::Enter);
+    assert!(harness.state().search.query.is_empty(), "OK clears the query");
+    assert_eq!(harness.ctx.memory(egui::Memory::focused), Some(field), "the D-pad stays on the field");
+    assert!(!harness.ctx.text_edit_focused(), "clearing does not start typing");
+    assert!(harness.query_by_label(t!("search.clear").as_ref()).is_none(), "the button is gone with the text");
+
+    press(&mut harness, Key::Enter);
+    assert!(harness.ctx.text_edit_focused(), "OK opens the field for a new query");
+}
+
+#[test]
 fn speech_fills_the_field_and_searches_the_final_result() {
     let mut bar = SearchBar::default();
 
@@ -1032,8 +1055,8 @@ fn header_over_page_ui(ui: &mut egui::Ui, state: &mut TvState) {
     let settings = ui
         .put(settings_rect, |ui: &mut egui::Ui| button::add(ui, &theme, "Settings", Opts::secondary(vec2(32.0, 32.0))));
 
-    let [field, mic] = search::stop_ids();
-    focus::group(ui.ctx(), vec![field, mic, settings.id], field);
+    let [field, clear, mic] = search::stop_ids();
+    focus::group(ui.ctx(), vec![field, clear, mic, settings.id], field);
 
     for (label, x) in [("Left", 20.0), ("Middle", 260.0), ("Right", 500.0)] {
         let tile = Rect::from_min_size(pos2(x, 140.0), vec2(120.0, 80.0));
@@ -1144,7 +1167,7 @@ fn up_from_far_along_a_long_shelf_lands_on_the_shorter_one_above() {
 }
 
 fn search_focused<S>(harness: &Harness<'_, S>) -> bool {
-    let [field, _] = search::stop_ids();
+    let [field, ..] = search::stop_ids();
     harness.ctx.memory(|mem| mem.has_focus(field))
 }
 

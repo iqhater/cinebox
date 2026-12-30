@@ -7,7 +7,7 @@ use egui::{
     StrokeKind, TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
 };
 use egui_material_icons::MaterialIcon;
-use egui_material_icons::icons::{ICON_MIC, ICON_SCHEDULE, ICON_SEARCH};
+use egui_material_icons::icons::{ICON_CLOSE, ICON_MIC, ICON_SCHEDULE, ICON_SEARCH};
 use rust_i18n::t;
 
 use crate::app::nav::NavAction;
@@ -26,11 +26,16 @@ const ROW_PAD_X: f32 = 6.0;
 const ROW_ICON_GAP: f32 = 8.0;
 /// Between the field and the microphone beside it.
 const MIC_GAP: f32 = 6.0;
+/// Between the field's right edge and the clear button.
+const CLEAR_INSET: f32 = 4.0;
+/// Between the typed text and the clear button.
+const CLEAR_GAP: f32 = 2.0;
 const LISTEN_PULSE_SECS: f64 = 1.6;
 /// The open history keeps this far above the keyboard or the screen's bottom.
 const HISTORY_FLOOR_GAP: f32 = 8.0;
 
 const EDIT_ID: &str = "cinebox-header-search";
+const CLEAR_ID: &str = "cinebox-search-clear";
 const MIC_ID: &str = "cinebox-search-voice";
 const FIELD_LAYER_ID: &str = "cinebox-header-search-layer";
 
@@ -141,6 +146,21 @@ impl SearchBar {
     fn stop_voice(&mut self, ctx: &egui::Context) {
         self.listening = false;
         platform::device(ctx).stop_speech_input();
+    }
+
+    /// Empty the field: stop listening, and keep typing where it was going on;
+    /// otherwise leave the D-pad on the field once the button is gone.
+    fn clear(&mut self, ctx: &egui::Context) {
+        if self.listening {
+            self.stop_voice(ctx);
+        }
+
+        self.query.clear();
+
+        let edit_id = Id::new(EDIT_ID);
+        let keeps_typing = focus::was_editing(ctx) || !platform::profile(ctx).is_directional();
+        let target = if keeps_typing { edit_id } else { focus::field_stop(edit_id) };
+        ctx.memory_mut(|mem| mem.request_focus(target));
     }
 
     /// Stop listening, end typing, or close the history panel. `true` when
@@ -278,18 +298,28 @@ impl SearchBar {
         self.paint_contents(ui, theme, rect)
     }
 
-    /// The magnifier, the field's D-pad stop and the field itself, created in that (focus) order.
+    /// The magnifier, the field's D-pad stop, the field itself and its clear
+    /// button, created in that (focus) order.
     fn paint_contents(&mut self, ui: &mut Ui, theme: &Theme, rect: Rect) -> Option<NavAction> {
         let icon_rect = Rect::from_min_size(rect.min, egui::Vec2::splat(rect.height()));
-        let edit_rect = Rect::from_min_max(pos2(icon_rect.right(), rect.top()), rect.max);
+        let clear = (!self.query.is_empty()).then(|| clear_rect(rect));
+        let edit_right = clear.map_or(rect.right(), |clear| clear.left() - CLEAR_GAP);
+        let edit_rect = Rect::from_min_max(pos2(icon_rect.right(), rect.top()), pos2(edit_right, rect.bottom()));
 
         if let Some(action) = self.icon(ui, theme, icon_rect) {
             return Some(action);
         }
 
-        let is_typing_allowed = self.field_stop(ui, rect, edit_rect);
+        let is_typing_allowed = self.field_stop(ui, rect, edit_rect, clear);
 
-        self.text_edit(ui, theme, edit_rect, is_typing_allowed)
+        let action = self.text_edit(ui, theme, edit_rect, is_typing_allowed);
+        if let Some(clear) = clear {
+            if clear_button(ui, theme, clear) {
+                self.clear(ui.ctx());
+            }
+        }
+
+        action
     }
 
     /// A click submits the query, or opens the field and its history while there is none.
@@ -310,11 +340,21 @@ impl SearchBar {
     }
 
     /// Under the D-pad the field is a stop until OK opens it. `true` while it takes typing.
-    fn field_stop(&mut self, ui: &mut Ui, bar: Rect, edit_rect: Rect) -> bool {
-        // On a remote the whole bar is one stop: OK opens the keyboard, whose search key submits.
+    fn field_stop(&mut self, ui: &mut Ui, bar: Rect, edit_rect: Rect, clear: Option<Rect>) -> bool {
+        // On a remote the whole bar is one stop: OK opens the keyboard, whose search
+        // key submits. A clear button inside the bar is a stop of its own.
         let directional = platform::profile(ui.ctx()).is_directional();
-        let stop_rect = if directional { bar } else { edit_rect };
-        let gate = focus::edit_gate(ui, stop_rect, Id::new(EDIT_ID));
+        let stop_rect = if directional {
+            let mut stop = bar;
+            if let Some(clear) = clear {
+                stop.max.x = clear.left() - CLEAR_GAP;
+            }
+
+            stop
+        } else {
+            edit_rect
+        };
+        let gate = focus::edit_gate_with_ring(ui, stop_rect, bar, Id::new(EDIT_ID));
         let Some(stop) = &gate.stop else { return gate.interactive };
 
         // Focused, the field turns its edge blue and drops the history down, so it needs no ring.
@@ -451,6 +491,33 @@ fn paint_search_icon(ui: &Ui, theme: &Theme, rect: Rect) {
     ui.painter().galley(pos, galley, theme.muted);
 }
 
+/// Square of the clear button inside the field's right edge.
+fn clear_rect(field: Rect) -> Rect {
+    let side = (field.height() - CLEAR_INSET * 2.0).max(0.0);
+    let min = pos2(field.right() - CLEAR_INSET - side, field.center().y - side * 0.5);
+
+    Rect::from_min_size(min, vec2(side, side))
+}
+
+fn clear_button(ui: &mut Ui, theme: &Theme, rect: Rect) -> bool {
+    let hint = t!("search.clear");
+    let response = click_rect(ui, Id::new(CLEAR_ID), rect);
+    focus::chrome_mark(&response);
+
+    let enabled = response.enabled();
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, hint.as_ref()));
+
+    let lit = focus::lit(&response);
+    let fill = if lit { theme.widget_hover } else { Color32::TRANSPARENT };
+    ui.painter().rect_filled(rect, theme.rounding(theme.radius_badge), fill);
+
+    let icon_color = if lit { theme.muted_bright } else { theme.muted };
+    let font = FontId::new(theme.text_icon, ICON_CLOSE.font_family());
+    ui.painter().text(rect.center(), Align2::CENTER_CENTER, ICON_CLOSE.codepoint, font, icon_color);
+
+    response.on_hover_text(hint.as_ref()).clicked()
+}
+
 /// The microphone sits beside the bar, not inside it, so the D-pad can step
 /// between the two.
 fn split_off_mic(ctx: &egui::Context, rect: Rect) -> (Rect, Option<Rect>) {
@@ -466,10 +533,11 @@ fn split_off_mic(ctx: &egui::Context, rect: Rect) -> (Rect, Option<Rect>) {
     (field, Some(mic))
 }
 
-/// The D-pad stops [`SearchBar::show`] adds: the field, then the microphone beside it.
+/// The D-pad stops [`SearchBar::show`] adds: the field, its clear button while
+/// the field has text, then the microphone beside it.
 #[must_use]
-pub(crate) fn stop_ids() -> [Id; 2] {
-    [focus::field_stop(Id::new(EDIT_ID)), Id::new(MIC_ID)]
+pub(crate) fn stop_ids() -> [Id; 3] {
+    [focus::field_stop(Id::new(EDIT_ID)), Id::new(CLEAR_ID), Id::new(MIC_ID)]
 }
 
 fn mic_button(ui: &mut Ui, theme: &Theme, rect: Rect, listening: bool) -> bool {
