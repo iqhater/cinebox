@@ -2,7 +2,7 @@
 
 use cinebox_core::{
     CreditPerson, MediaDetails, MediaKind, MediaPlatform, PersonDetails, TmdbId, Trailer, decode_certification,
-    normalize_tmdb_path, year_from_date,
+    group_platforms, normalize_tmdb_path, year_from_date,
 };
 
 use crate::Error;
@@ -15,7 +15,6 @@ use crate::details_dto::{
 pub(crate) const MAX_CAST: usize = 20;
 pub(crate) const MAX_ROW: usize = 20;
 pub(crate) const MAX_PERSON_CREDITS: usize = 40;
-const MAX_PLATFORMS: usize = 6;
 
 #[derive(Clone, Copy)]
 enum CreditSource {
@@ -238,61 +237,51 @@ fn pick_platforms(body: &MediaBody, kind: MediaKind, language: Option<&str>) -> 
 
     for region in preferred_regions(language) {
         let Some(country) = regions.and_then(|regions| regions.get(&region)) else { continue };
-        let platforms = platforms_from_providers(country.flatrate.as_deref().unwrap_or(&[]));
+        let providers = platforms_from_providers(country.flatrate.as_deref().unwrap_or(&[]));
+        let platforms = group_platforms(&providers);
         if !platforms.is_empty() {
             return platforms;
         }
     }
 
     if kind == MediaKind::Tv {
-        return platforms_from_networks(body.networks.as_deref().unwrap_or(&[]));
+        let networks = platforms_from_networks(body.networks.as_deref().unwrap_or(&[]));
+        return group_platforms(&networks);
     }
 
     Vec::new()
 }
 
 fn platforms_from_providers(providers: &[WatchProvider]) -> Vec<MediaPlatform> {
-    let mut out = Vec::new();
-    for provider in providers {
-        let Some(id) = provider.provider_id.filter(is_positive) else { continue };
-        let Some(name) = provider.provider_name.as_deref().filter(|name| !name.trim().is_empty()) else { continue };
-        if out.iter().any(|platform: &MediaPlatform| platform.id == id) {
-            continue;
-        }
+    providers
+        .iter()
+        .filter_map(|provider| {
+            let id = provider.provider_id.filter(is_positive)?;
+            let name = provider.provider_name.as_deref().filter(|name| !name.trim().is_empty())?;
 
-        out.push(MediaPlatform {
-            id,
-            name: name.to_owned(),
-            logo_path: normalize_tmdb_path(provider.logo_path.as_deref()),
-        });
-        if out.len() >= MAX_PLATFORMS {
-            break;
-        }
-    }
-
-    out
+            Some(MediaPlatform {
+                id,
+                name: name.to_owned(),
+                logo_path: normalize_tmdb_path(provider.logo_path.as_deref()),
+            })
+        })
+        .collect()
 }
 
 fn platforms_from_networks(networks: &[BrandRef]) -> Vec<MediaPlatform> {
-    let mut out = Vec::new();
-    for network in networks {
-        let Some(id) = network.id.filter(is_positive) else { continue };
-        let Some(name) = network.name.as_deref().filter(|name| !name.trim().is_empty()) else { continue };
-        if out.iter().any(|platform: &MediaPlatform| platform.id == id) {
-            continue;
-        }
+    networks
+        .iter()
+        .filter_map(|network| {
+            let id = network.id.filter(is_positive)?;
+            let name = network.name.as_deref().filter(|name| !name.trim().is_empty())?;
 
-        out.push(MediaPlatform {
-            id,
-            name: name.to_owned(),
-            logo_path: normalize_tmdb_path(network.logo_path.as_deref()),
-        });
-        if out.len() >= MAX_PLATFORMS {
-            break;
-        }
-    }
-
-    out
+            Some(MediaPlatform {
+                id,
+                name: name.to_owned(),
+                logo_path: normalize_tmdb_path(network.logo_path.as_deref()),
+            })
+        })
+        .collect()
 }
 
 fn preferred_regions(language: Option<&str>) -> Vec<String> {

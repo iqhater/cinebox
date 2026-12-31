@@ -1,5 +1,6 @@
 //! Full media card and person page payloads.
 
+use std::collections::HashSet;
 use std::ops::RangeInclusive;
 
 use crate::catalog::{CatalogItem, normalize_tmdb_path};
@@ -47,6 +48,82 @@ pub struct MediaPlatform {
     pub id: u32,
     pub name: String,
     pub logo_path: Option<String>,
+}
+
+/// Tier and storefront suffixes that do not name a separate service.
+const PLATFORM_VARIANTS: &[&str] = &[
+    " amazon channel",
+    " apple tv channel",
+    " roku premium channel",
+    " roku channel",
+    " on u-next",
+    " basic with ads",
+    " standard with ads",
+    " free with ads",
+    " with ads",
+    " with showtime",
+    " premium plus",
+    " premium",
+    " essential",
+    " kids",
+];
+
+/// Brand names that contain a tier word but are standalone services.
+const PLATFORM_KEEP: &[&str] = &["youtube premium"];
+
+/// Display name with streaming tier and storefront suffixes removed.
+fn base_platform_name(name: &str) -> String {
+    let mut result = name.trim().to_owned();
+    loop {
+        let lowered = result.to_ascii_lowercase();
+        if PLATFORM_KEEP.contains(&lowered.as_str()) {
+            break;
+        }
+        let Some(suffix) = PLATFORM_VARIANTS.iter().find(|suffix| lowered.ends_with(**suffix)) else {
+            break;
+        };
+        let trimmed = result[..result.len() - suffix.len()].trim_end();
+        if trimmed.is_empty() {
+            break;
+        }
+
+        result = trimmed.to_owned();
+    }
+
+    result
+}
+
+/// Key that treats `+` and `Plus`, case and punctuation as the same brand.
+fn platform_brand_key(name: &str) -> String {
+    let mut key = String::new();
+    for ch in name.chars() {
+        if ch == '+' {
+            key.push_str(" plus ");
+        } else if ch.is_alphanumeric() {
+            key.extend(ch.to_lowercase());
+        } else {
+            key.push(' ');
+        }
+    }
+
+    key.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Streaming platforms grouped by brand: tier and storefront variants collapse into the first one.
+#[must_use]
+pub fn group_platforms(platforms: &[MediaPlatform]) -> Vec<MediaPlatform> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for platform in platforms {
+        let name = base_platform_name(&platform.name);
+        if name.is_empty() || !seen.insert(platform_brand_key(&name)) {
+            continue;
+        }
+
+        out.push(MediaPlatform { id: platform.id, name, logo_path: platform.logo_path.clone() });
+    }
+
+    out
 }
 
 /// Full movie/TV card
@@ -101,6 +178,12 @@ impl MediaDetails {
         }
 
         parts.join(", ")
+    }
+
+    /// Streaming platforms grouped by brand, collapsing tier and storefront variants.
+    #[must_use]
+    pub fn platform_brands(&self) -> Vec<MediaPlatform> {
+        group_platforms(&self.platforms)
     }
 
     /// Jackett/Prowlarr anime category (TMDB animation + ja/zh).
@@ -323,6 +406,30 @@ mod tests {
         assert!(!details.is_anime());
 
         assert_eq!(details.trailers[0].watch_url(), "https://www.youtube.com/watch?v=abc");
+    }
+
+    #[test]
+    fn platform_variants_collapse_into_one_brand() {
+        let platforms = vec![
+            MediaPlatform { id: 1, name: String::from("fuboTV"), logo_path: None },
+            MediaPlatform {
+                id: 2,
+                name: String::from("Paramount Plus Premium"),
+                logo_path: Some(String::from("/paramount.png")),
+            },
+            MediaPlatform { id: 3, name: String::from("Paramount Plus Essential"), logo_path: None },
+            MediaPlatform { id: 4, name: String::from("Paramount+ Amazon Channel"), logo_path: None },
+            MediaPlatform { id: 5, name: String::from("Paramount+ Roku Premium Channel"), logo_path: None },
+            MediaPlatform { id: 6, name: String::from("Netflix Standard with Ads"), logo_path: None },
+            MediaPlatform { id: 7, name: String::from("YouTube Premium"), logo_path: None },
+        ];
+
+        let grouped = group_platforms(&platforms);
+        let names: Vec<&str> = grouped.iter().map(|platform| platform.name.as_str()).collect();
+
+        assert_eq!(names, vec!["fuboTV", "Paramount Plus", "Netflix", "YouTube Premium"]);
+        assert_eq!(grouped[1].id, 2);
+        assert_eq!(grouped[1].logo_path.as_deref(), Some("/paramount.png"));
     }
 
     #[test]

@@ -48,6 +48,7 @@ const RATING_BITS_GAP: f32 = 8.0;
 /// Streaming platform chips under the rating/genres line.
 const PLATFORM_CHIP_H: f32 = 30.0;
 const PLATFORM_LOGO_MAX: Vec2 = vec2(40.0, 20.0);
+const MAX_PLATFORM_BADGES: usize = 3;
 
 /// The hero poster of an upright phone, beside a column of text about as wide.
 const NARROW_POSTER: Vec2 = vec2(120.0, 180.0);
@@ -557,15 +558,22 @@ fn rating_group(ui: &mut Ui, details: &MediaDetails, theme: &Theme, column_botto
 
 /// Streaming platforms (or series networks) under the rating/genres line.
 fn platforms_row(ui: &mut Ui, details: &MediaDetails, svc: &Services, theme: &Theme) {
-    if details.platforms.is_empty() {
+    let brands = details.platform_brands();
+    if brands.is_empty() {
         return;
     }
 
     chips::row(ui, |ui| {
         platform_label(ui, theme, t!("media.platforms").as_ref());
-        for platform in &details.platforms {
+        for platform in brands.iter().take(MAX_PLATFORM_BADGES) {
             let url = tmdb_image_url(platform.logo_path.as_deref(), "w185");
             platform_chip(ui, theme, svc.images.slot(url.as_deref()), &platform.name);
+        }
+
+        if brands.len() > MAX_PLATFORM_BADGES {
+            let hidden = &brands[MAX_PLATFORM_BADGES..];
+            let names = hidden.iter().map(|platform| platform.name.as_str()).collect::<Vec<_>>().join(" · ");
+            platform_more_chip(ui, theme, hidden.len()).on_hover_text(names);
         }
     });
 }
@@ -577,6 +585,19 @@ fn platform_label(ui: &mut Ui, theme: &Theme, label: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x, PLATFORM_CHIP_H), Sense::hover());
     let pos = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(pos, galley, theme.muted_bright);
+}
+
+fn platform_more_chip(ui: &mut Ui, theme: &Theme, count: usize) -> egui::Response {
+    let font = theme.medium_font(theme.text_body);
+    let galley = ui.painter().layout_no_wrap(format!("+{count}"), font, theme.title);
+    let pad_x = 10.0;
+    let size = vec2(galley.size().x + pad_x * 2.0, PLATFORM_CHIP_H);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    ui.painter().rect_filled(rect, theme.rounding(theme.radius_card), theme.widget_hover);
+    let pos = pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0);
+    ui.painter().galley(pos, galley, theme.title);
+
+    response
 }
 
 fn platform_chip(ui: &mut Ui, theme: &Theme, logo: ImageSlot<'_>, label: &str) {
