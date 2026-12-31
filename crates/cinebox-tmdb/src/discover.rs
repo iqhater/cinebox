@@ -131,6 +131,12 @@ pub struct DiscoverQuery {
     pub without_keywords: Vec<u32>,
     /// Any may match.
     pub companies: Vec<u32>,
+    /// Movie only: any may match; requires [`Self::watch_region`].
+    pub watch_providers: Vec<u32>,
+    /// Movie only: region for `with_watch_providers`.
+    pub watch_region: Option<&'static str>,
+    /// TV only: any may match (`with_networks`).
+    pub networks: Vec<u32>,
     /// Any may match.
     pub origin_countries: Vec<&'static str>,
     /// Dropped client-side: TMDB discover has no `without_origin_country`.
@@ -160,6 +166,9 @@ impl DiscoverQuery {
             keywords: Vec::new(),
             without_keywords: Vec::new(),
             companies: Vec::new(),
+            watch_providers: Vec::new(),
+            watch_region: None,
+            networks: Vec::new(),
             origin_countries: Vec::new(),
             exclude_origin_countries: Vec::new(),
             original_language: None,
@@ -211,6 +220,15 @@ impl DiscoverQuery {
         push_ids(&mut out, "with_keywords", &self.keywords, "|");
         push_ids(&mut out, "without_keywords", &self.without_keywords, ",");
         push_ids(&mut out, "with_companies", &self.companies, "|");
+
+        if tv {
+            push_ids(&mut out, "with_networks", &self.networks, "|");
+        } else if !self.watch_providers.is_empty() {
+            push_ids(&mut out, "with_watch_providers", &self.watch_providers, "|");
+            if let Some(region) = self.watch_region {
+                out.push(("watch_region", region.to_owned()));
+            }
+        }
 
         if !self.origin_countries.is_empty() {
             out.push(("with_origin_country", self.origin_countries.join("|")));
@@ -418,6 +436,38 @@ mod tests {
 
             assert_eq!(param(&params, "with_origin_country"), None);
             assert_eq!(param(&params, "without_origin_country"), None);
+        }
+
+        #[test]
+        fn movie_watch_providers_send_region() {
+            let mut query = DiscoverQuery::new(MediaKind::Movie);
+            query.watch_providers = vec![8, 119];
+            query.watch_region = Some("US");
+            let params = query.params(TODAY);
+
+            assert_eq!(param(&params, "with_watch_providers"), Some("8|119"));
+            assert_eq!(param(&params, "watch_region"), Some("US"));
+            assert_eq!(param(&params, "with_networks"), None);
+        }
+
+        #[test]
+        fn tv_networks_are_sent_without_region() {
+            let mut query = DiscoverQuery::new(MediaKind::Tv);
+            query.networks = vec![213, 49];
+            query.watch_region = Some("US");
+            let params = query.params(TODAY);
+
+            assert_eq!(param(&params, "with_networks"), Some("213|49"));
+            assert_eq!(param(&params, "watch_region"), None);
+            assert_eq!(param(&params, "with_watch_providers"), None);
+        }
+
+        #[test]
+        fn companies_are_joined_as_any_of() {
+            let mut query = DiscoverQuery::new(MediaKind::Movie);
+            query.companies = vec![420, 174];
+
+            assert_eq!(param(&query.params(TODAY), "with_companies"), Some("420|174"));
         }
     }
 }

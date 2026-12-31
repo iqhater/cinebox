@@ -43,6 +43,7 @@ media:
   budget: "Budget"
   release: "Release"
   countries: "Countries"
+  platforms: "Platforms"
   status:
     rumored: "Rumored"
     planned: "Planned"
@@ -496,6 +497,10 @@ discover:
   country: "Country"
   country_include: "Include"
   country_exclude: "Exclude"
+  platforms: "Streaming & networks"
+  all_platforms: "All platforms"
+  studios: "Studios"
+  all_studios: "All studios"
   decade_n: "%{year}s"
 error:
   tmdb_no_key: "Add a TMDB API key"

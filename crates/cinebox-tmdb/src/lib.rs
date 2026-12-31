@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod brands;
 mod catalog_map;
 mod details;
 mod details_dto;
@@ -22,6 +23,7 @@ use cinebox_net::NetConfig;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+pub use brands::{BrandLogos, PLATFORMS, Platform, STUDIOS, Studio, fetch_brand_logos};
 pub use discover::{Date, DiscoverQuery, DiscoverSort, tv_status};
 pub use genres::{classify, company, genre, genres_for, keyword};
 pub use home::{CatalogPage, MAX_ROW_ITEMS};

@@ -1,6 +1,6 @@
 //! `ComboBox` that keeps several values checked.
 
-use egui::{Color32, ComboBox, PopupCloseBehavior, RichText, TextStyle, Ui};
+use egui::{Atoms, Color32, ComboBox, Image, PopupCloseBehavior, RichText, TextStyle, Ui};
 use egui_material_icons::icons::ICON_CHECK;
 use rust_i18n::t;
 
@@ -34,6 +34,23 @@ pub(crate) fn show<T: Copy + PartialEq>(
     selected: &mut Vec<T>,
     choices: combo::Choices<'_, T, impl Fn(T) -> String>,
 ) -> bool {
+    show_with_logo(ui, theme, state, selected, choices, no_logo::<T>)
+}
+
+fn no_logo<T>(_: T) -> Option<Image<'static>> {
+    None
+}
+
+/// [`show`] with an optional logo before each option's label.
+#[expect(clippy::too_many_arguments, reason = "one parameter per existing multiselect input plus the logo lookup")]
+pub(crate) fn show_with_logo<'a, T: Copy + PartialEq>(
+    ui: &mut Ui,
+    theme: &Theme,
+    state: Closed<'_>,
+    selected: &mut Vec<T>,
+    choices: combo::Choices<'_, T, impl Fn(T) -> String>,
+    logo: impl Fn(T) -> Option<Image<'a>>,
+) -> bool {
     let Closed { id, any_label } = state;
     let combo::Choices { options, label } = choices;
     let mut changed = false;
@@ -59,8 +76,12 @@ pub(crate) fn show<T: Copy + PartialEq>(
                 let (check_color, text_color) =
                     if on { (theme.btn_primary_fg, theme.btn_primary_fg) } else { (Color32::TRANSPARENT, theme.label) };
                 let check = ICON_CHECK.rich_text().size(theme.text_icon).color(check_color);
-                let option_text = RichText::new(label(*opt)).color(text_color);
-                let row = ui.selectable_label(on, (check, option_text));
+                let mut atoms = Atoms::new(check);
+                if let Some(logo) = logo(*opt) {
+                    atoms.push_right(logo);
+                }
+                atoms.push_right(RichText::new(label(*opt)).color(text_color));
+                let row = ui.selectable_label(on, atoms);
                 focus::track(&row);
                 if opening && index == entry {
                     focus::enter_popup(&row);

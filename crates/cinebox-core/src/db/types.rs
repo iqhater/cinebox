@@ -284,6 +284,8 @@ mod tests {
             genre_ids: Vec::new(),
             genres: Vec::new(),
             countries: Vec::new(),
+            platforms: Vec::new(),
+            platforms_loaded: false,
             poster_path: None,
             backdrop_path: None,
             directors: Vec::new(),

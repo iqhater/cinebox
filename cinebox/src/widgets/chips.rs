@@ -1,9 +1,10 @@
 //! Chips and the rows they wrap in: tabs, filters, toggles.
 
-use egui::{Ui, Vec2};
+use egui::{Image, TextureHandle, Ui, Vec2};
 use rust_i18n::t;
 
 use super::button::{self, Opts};
+use crate::services::images::ImageSlot;
 use crate::theme::Theme;
 
 /// Between chips in a row.
@@ -112,6 +113,28 @@ pub(crate) fn multi_row<T: Copy + PartialEq>(
 
         changed
     })
+}
+
+/// Logo size that fits `texture` into `max` without stretching it.
+pub(crate) fn fit_logo(texture: &TextureHandle, max: Vec2) -> Vec2 {
+    let size = texture.size_vec2();
+    if size.x <= 0.0 || size.y <= 0.0 {
+        return Vec2::ZERO;
+    }
+
+    let scale = (max.x / size.x).min(max.y / size.y);
+    size * scale
+}
+
+/// A loaded logo sized to fit `max`, for buttons and option rows.
+pub(crate) fn logo_image(slot: ImageSlot<'_>, max: Vec2) -> Option<Image<'_>> {
+    let ImageSlot::Ready(texture) = slot else { return None };
+    let size = fit_logo(texture, max);
+    if size.x <= 0.0 || size.y <= 0.0 {
+        return None;
+    }
+
+    Some(Image::new(texture).fit_to_exact_size(size))
 }
 
 /// [`multi_row`] in the pill style used by filter panels.

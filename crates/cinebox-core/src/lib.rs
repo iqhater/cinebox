@@ -28,7 +28,10 @@ pub use db::{
 pub use http::{BaseUrlError, join_url, normalize_base_url};
 pub use ids::{MediaKind, TmdbId};
 pub use library::{LibraryEntry, LibraryList, LibraryMark, ListStatus};
-pub use media::{CreditPerson, MediaDetails, PersonDetails, Trailer, decode_certification, format_money};
+pub use media::{
+    CreditPerson, MediaDetails, MediaPlatform, PersonDetails, Trailer, decode_certification, format_money,
+    group_platforms,
+};
 pub use paths::AppDirs;
 pub use presets::{ParserPreset, ServicePresets, TmdbPreset, TorrPresets};
 pub use section::Section;

@@ -43,6 +43,7 @@ media:
   budget: "Бюджет"
   release: "Премʼєра"
   countries: "Країни"
+  platforms: "Платформи"
   status:
     rumored: "За чутками"
     planned: "Заплановано"
@@ -496,6 +497,10 @@ discover:
   country: "Країна"
   country_include: "Показувати"
   country_exclude: "Виключати"
+  platforms: "Стрімінги та телеканали"
+  all_platforms: "Усі платформи"
+  studios: "Кіностудії"
+  all_studios: "Усі студії"
   decade_n: "%{year}-ті"
 error:
   tmdb_no_key: "Додайте API-ключ TMDB"

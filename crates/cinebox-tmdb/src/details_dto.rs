@@ -1,5 +1,7 @@
 //! Serde DTOs for TMDB movie/TV/person JSON.
 
+use std::collections::HashMap;
+
 use serde::Deserialize;
 
 use crate::catalog_map::CatalogListItem;
@@ -18,6 +20,30 @@ pub(crate) struct Country {
 #[derive(Deserialize)]
 pub(crate) struct CollectionRef {
     pub(crate) id: Option<u32>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct BrandRef {
+    pub(crate) id: Option<u32>,
+    pub(crate) name: Option<String>,
+    pub(crate) logo_path: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct WatchProvidersBlock {
+    pub(crate) results: Option<HashMap<String, WatchCountry>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct WatchCountry {
+    pub(crate) flatrate: Option<Vec<WatchProvider>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct WatchProvider {
+    pub(crate) provider_id: Option<u32>,
+    pub(crate) provider_name: Option<String>,
+    pub(crate) logo_path: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -103,6 +129,9 @@ pub(crate) struct MediaBody {
     pub(crate) genres: Option<Vec<Named>>,
     pub(crate) production_countries: Option<Vec<Country>>,
     pub(crate) origin_country: Option<Vec<String>>,
+    pub(crate) networks: Option<Vec<BrandRef>>,
+    #[serde(rename = "watch/providers")]
+    pub(crate) watch_providers: Option<WatchProvidersBlock>,
     pub(crate) belongs_to_collection: Option<CollectionRef>,
     pub(crate) credits: Option<CreditsBlock>,
     pub(crate) videos: Option<VideosBlock>,

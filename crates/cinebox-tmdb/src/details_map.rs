@@ -1,14 +1,15 @@
 //! Pure TMDB JSON → domain mapping (no HTTP).
 
 use cinebox_core::{
-    CreditPerson, MediaDetails, MediaKind, PersonDetails, TmdbId, Trailer, decode_certification, year_from_date,
+    CreditPerson, MediaDetails, MediaKind, MediaPlatform, PersonDetails, TmdbId, Trailer, decode_certification,
+    group_platforms, normalize_tmdb_path, year_from_date,
 };
 
 use crate::Error;
 use crate::catalog_map::catalog_items_from;
 use crate::details_dto::{
-    CertDate, CombinedCredits, ContentRating, CreditRaw, CreditsBlock, MediaBody, PersonBody, ReleaseCountry,
-    TranslationRaw, VideoRaw,
+    BrandRef, CertDate, CombinedCredits, ContentRating, CreditRaw, CreditsBlock, MediaBody, PersonBody, ReleaseCountry,
+    TranslationRaw, VideoRaw, WatchProvider,
 };
 
 pub(crate) const MAX_CAST: usize = 20;
@@ -38,6 +39,7 @@ pub(crate) fn media_from_body(
     let runtime = pick_runtime(&body);
     let romanized = pick_romanized(&body);
     let certification = pick_certification(&body, language);
+    let platforms = pick_platforms(&body, kind, language);
 
     let title = match kind {
         MediaKind::Movie => body.title.or(body.name),
@@ -119,6 +121,8 @@ pub(crate) fn media_from_body(
             genre_ids,
             genres: names(genre_rows.into_iter().filter_map(|g| g.name)),
             countries,
+            platforms,
+            platforms_loaded: true,
             poster_path: nonempty(body.poster_path),
             backdrop_path: nonempty(body.backdrop_path),
             directors,
@@ -226,6 +230,59 @@ fn pick_certification(body: &MediaBody, language: Option<&str>) -> Option<String
         .find_map(|row| nonempty_ref(row.rating.as_deref()))
         .or_else(|| movie.iter().find_map(|row| row.release_dates.as_ref().and_then(|dates| first_cert(dates))))
         .and_then(|raw| decode_certification(&raw))
+}
+
+/// Streaming services for the viewer's region; series fall back to their TV networks.
+fn pick_platforms(body: &MediaBody, kind: MediaKind, language: Option<&str>) -> Vec<MediaPlatform> {
+    let regions = body.watch_providers.as_ref().and_then(|block| block.results.as_ref());
+
+    for region in preferred_regions(language) {
+        let Some(country) = regions.and_then(|regions| regions.get(&region)) else { continue };
+        let providers = platforms_from_providers(country.flatrate.as_deref().unwrap_or(&[]));
+        let platforms = group_platforms(&providers);
+        if !platforms.is_empty() {
+            return platforms;
+        }
+    }
+
+    if kind == MediaKind::Tv {
+        let networks = platforms_from_networks(body.networks.as_deref().unwrap_or(&[]));
+        return group_platforms(&networks);
+    }
+
+    Vec::new()
+}
+
+fn platforms_from_providers(providers: &[WatchProvider]) -> Vec<MediaPlatform> {
+    providers
+        .iter()
+        .filter_map(|provider| {
+            let id = provider.provider_id.filter(is_positive)?;
+            let name = provider.provider_name.as_deref().filter(|name| !name.trim().is_empty())?;
+
+            Some(MediaPlatform {
+                id,
+                name: name.to_owned(),
+                logo_path: normalize_tmdb_path(provider.logo_path.as_deref()),
+            })
+        })
+        .collect()
+}
+
+fn platforms_from_networks(networks: &[BrandRef]) -> Vec<MediaPlatform> {
+    networks
+        .iter()
+        .filter_map(|network| {
+            let id = network.id.filter(is_positive)?;
+            let name = network.name.as_deref().filter(|name| !name.trim().is_empty())?;
+
+            Some(MediaPlatform {
+                id,
+                name: name.to_owned(),
+                logo_path: normalize_tmdb_path(network.logo_path.as_deref()),
+            })
+        })
+        .collect()
 }
 
 fn preferred_regions(language: Option<&str>) -> Vec<String> {
@@ -433,6 +490,60 @@ mod tests {
         assert_eq!(details.trailers.len(), 1);
         assert_eq!(details.recommendations.len(), 1);
         assert_eq!(collection_id, Some(77));
+    }
+
+    #[test]
+    fn watch_providers_prefer_viewer_region_then_us() {
+        let json = r#"{
+            "id": 42,
+            "title": "Dune",
+            "watch/providers": {"results": {
+                "RU": {"rent": [{"provider_id": 2, "provider_name": "Apple TV", "logo_path": "/apple.png"}]},
+                "US": {"flatrate": [
+                    {"provider_id": 8, "provider_name": "Netflix", "logo_path": "/netflix.png"},
+                    {"provider_id": 8, "provider_name": "Netflix", "logo_path": "/netflix.png"},
+                    {"provider_id": 119, "provider_name": "Prime Video", "logo_path": "/prime.png"}
+                ]}
+            }}
+        }"#;
+
+        let body = match serde_json::from_str::<MediaBody>(json) {
+            Ok(body) => body,
+            Err(error) => panic!("{error}"),
+        };
+
+        let (details, _) = match media_from_body(body, MediaKind::Movie, Some("ru-RU")) {
+            Ok(value) => value,
+            Err(error) => panic!("{error}"),
+        };
+
+        let names: Vec<&str> = details.platforms.iter().map(|platform| platform.name.as_str()).collect();
+        assert_eq!(names, vec!["Netflix", "Prime Video"]);
+        assert_eq!(details.platforms[0].logo_path.as_deref(), Some("/netflix.png"));
+    }
+
+    #[test]
+    fn tv_platforms_fall_back_to_networks() {
+        let json = r#"{
+            "id": 1399,
+            "name": "Game of Thrones",
+            "networks": [{"id": 49, "name": "HBO", "logo_path": "/hbo.png"}],
+            "watch/providers": {"results": {}}
+        }"#;
+
+        let body = match serde_json::from_str::<MediaBody>(json) {
+            Ok(body) => body,
+            Err(error) => panic!("{error}"),
+        };
+
+        let (details, _) = match media_from_body(body, MediaKind::Tv, Some("ru-RU")) {
+            Ok(value) => value,
+            Err(error) => panic!("{error}"),
+        };
+
+        let names: Vec<&str> = details.platforms.iter().map(|platform| platform.name.as_str()).collect();
+        assert_eq!(names, vec!["HBO"]);
+        assert_eq!(details.platforms[0].id, 49);
     }
 
     #[test]

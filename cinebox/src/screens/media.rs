@@ -4,7 +4,7 @@ use cinebox_core::{
     CacheHit, CacheKey, CatalogItem, CreditPerson, KIND_MEDIA, LibraryMark, MediaDetails, MediaKind, TmdbId,
     format_money, language_key, media_cache_id, media_ttl, tmdb_image_url,
 };
-use egui::{Atom, Color32, Direction, Layout, Rect, RichText, Sense, Ui, Vec2, pos2, vec2};
+use egui::{Atom, Color32, Direction, Image, Layout, Rect, RichText, Sense, Ui, Vec2, pos2, vec2};
 use egui_material_icons::MaterialIcon;
 use egui_material_icons::icons::{ICON_LOCAL_MOVIES, ICON_PLAY_CIRCLE};
 use rust_i18n::t;
@@ -24,7 +24,7 @@ use crate::widgets::lists::{self, MenuPick};
 use crate::widgets::page_state::{ErrorChoice, error_page};
 use crate::widgets::poster::{ShelfFit, TileLook, Wrap};
 use crate::widgets::text;
-use crate::widgets::{self, flyout, focus, intro, poster, scroll, skeleton};
+use crate::widgets::{self, chips, flyout, focus, intro, poster, scroll, skeleton};
 
 use super::trailers::TrailersModal;
 
@@ -45,6 +45,10 @@ const HERO_OVERVIEW_SIZE: f32 = 18.0;
 const MIN_META_GAP: f32 = 12.0;
 /// Gap between the rating pill row and the runtime/genres line beneath it.
 const RATING_BITS_GAP: f32 = 8.0;
+/// Streaming platform chips under the rating/genres line.
+const PLATFORM_CHIP_H: f32 = 30.0;
+const PLATFORM_LOGO_MAX: Vec2 = vec2(40.0, 20.0);
+const MAX_PLATFORM_BADGES: usize = 3;
 
 /// The hero poster of an upright phone, beside a column of text about as wide.
 const NARROW_POSTER: Vec2 = vec2(120.0, 180.0);
@@ -295,9 +299,10 @@ impl MediaScreen {
         let tmdb = svc.tmdb_ctx();
         let db = svc.db.clone();
         let cache = self.cache.disk.as_ref();
-        // A card cached before the overview fallback may lack a description TMDB has.
+        // A card cached before the overview fallback or watch providers may lack data TMDB has.
         let fresh = cache.is_some_and(|hit| {
             hit.is_fresh(media_ttl(&hit.value))
+                && hit.value.platforms_loaded
                 && hit.value.overview.as_deref().is_some_and(|overview| !overview.trim().is_empty())
         });
         let outcome = self.cache.resolve(fresh, move || jobs::load_media(tmdb, kind, id, db));
@@ -462,6 +467,10 @@ fn ready(ui: &mut Ui, details: &MediaDetails, svc: &Services, theme: &Theme, lay
             }
 
             rating_group(ui, details, theme, column_bottom);
+            if !details.platforms.is_empty() {
+                ui.add_space(RATING_BITS_GAP);
+                platforms_row(ui, details, svc, theme);
+            }
 
             let gap_after = (column_bottom - ui.cursor().top() - WATCH_BTN_SIZE.y).max(MIN_META_GAP);
             ui.add_space(gap_after);
@@ -530,7 +539,8 @@ fn rating_group(ui: &mut Ui, details: &MediaDetails, theme: &Theme, column_botto
     let bits_h = if has_bits { ui.ctx().fonts_mut(|f| f.row_height(&theme.ui_font(theme.text_section))) } else { 0.0 };
     let inner_gap = if has_rating && has_bits { RATING_BITS_GAP } else { 0.0 };
 
-    let group_h = rating_h + inner_gap + bits_h;
+    let platforms_h = if details.platforms.is_empty() { 0.0 } else { RATING_BITS_GAP + PLATFORM_CHIP_H };
+    let group_h = rating_h + inner_gap + bits_h + platforms_h;
     let remaining = column_bottom - ui.cursor().top() - WATCH_BTN_SIZE.y - group_h;
     ui.add_space((remaining / 2.0).max(MIN_META_GAP));
 
@@ -545,6 +555,77 @@ fn rating_group(ui: &mut Ui, details: &MediaDetails, theme: &Theme, column_botto
     if has_bits {
         ui.label(text::medium(theme, bits.join(" | "), theme.text_section, theme.title));
     }
+}
+
+/// Streaming platforms (or series networks) under the rating/genres line.
+fn platforms_row(ui: &mut Ui, details: &MediaDetails, svc: &Services, theme: &Theme) {
+    let brands = details.platform_brands();
+    if brands.is_empty() {
+        return;
+    }
+
+    chips::row(ui, |ui| {
+        platform_label(ui, theme, t!("media.platforms").as_ref());
+        for platform in brands.iter().take(MAX_PLATFORM_BADGES) {
+            let url = tmdb_image_url(platform.logo_path.as_deref(), "w185");
+            platform_chip(ui, theme, svc.images.slot(url.as_deref()), &platform.name);
+        }
+
+        if brands.len() > MAX_PLATFORM_BADGES {
+            let hidden = &brands[MAX_PLATFORM_BADGES..];
+            let names = hidden.iter().map(|platform| platform.name.as_str()).collect::<Vec<_>>().join(" · ");
+            platform_more_chip(ui, theme, hidden.len()).on_hover_text(names);
+        }
+    });
+}
+
+/// The label takes the chip height so it centers beside the platform badges.
+fn platform_label(ui: &mut Ui, theme: &Theme, label: &str) {
+    let font = theme.medium_font(theme.text_body);
+    let galley = ui.painter().layout_no_wrap(format!("{label}:"), font, theme.muted_bright);
+    let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x, PLATFORM_CHIP_H), Sense::hover());
+    let pos = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
+    ui.painter().galley(pos, galley, theme.muted_bright);
+}
+
+fn platform_more_chip(ui: &mut Ui, theme: &Theme, count: usize) -> egui::Response {
+    let font = theme.medium_font(theme.text_body);
+    let galley = ui.painter().layout_no_wrap(format!("+{count}"), font, theme.title);
+    let pad_x = 10.0;
+    let size = vec2(galley.size().x + pad_x * 2.0, PLATFORM_CHIP_H);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    ui.painter().rect_filled(rect, theme.rounding(theme.radius_card), theme.widget_hover);
+    let pos = pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0);
+    ui.painter().galley(pos, galley, theme.title);
+
+    response
+}
+
+fn platform_chip(ui: &mut Ui, theme: &Theme, logo: ImageSlot<'_>, label: &str) {
+    const PAD_X: f32 = 12.0;
+    const GAP: f32 = 6.0;
+
+    let font = theme.medium_font(theme.text_body);
+    let text = ui.painter().layout_no_wrap(label.to_owned(), font, theme.title);
+    let logo_size = match logo {
+        ImageSlot::Ready(texture) => chips::fit_logo(texture, PLATFORM_LOGO_MAX),
+        ImageSlot::Loading | ImageSlot::Missing => Vec2::ZERO,
+    };
+    let logo_size = (logo_size.x > 0.0 && logo_size.y > 0.0).then_some(logo_size);
+    let logo_w = logo_size.map_or(0.0, |size| size.x + GAP);
+    let size = vec2(PAD_X * 2.0 + logo_w + text.size().x, PLATFORM_CHIP_H);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    ui.painter().rect_filled(rect, theme.rounding(theme.radius_card), theme.widget_hover);
+
+    let mut x = rect.left() + PAD_X;
+    if let (ImageSlot::Ready(texture), Some(logo_size)) = (logo, logo_size) {
+        let logo_rect = Rect::from_min_size(pos2(x, rect.center().y - logo_size.y / 2.0), logo_size);
+        Image::new(texture).fit_to_exact_size(logo_size).paint_at(ui, logo_rect);
+        x += logo_w;
+    }
+
+    let pos = pos2(x, rect.center().y - text.size().y / 2.0);
+    ui.painter().galley(pos, text, theme.title);
 }
 
 /// Watch, Trailers and the lists button, one D-pad group.
@@ -677,6 +758,11 @@ fn ready_narrow(ui: &mut Ui, details: &MediaDetails, svc: &Services, theme: &The
         if let Some(tagline) = details.tagline.as_deref() {
             ui.add_space(NARROW_BUTTON_GAP);
             ui.label(text::plain(tagline, theme.text_label, theme.title));
+        }
+
+        if !details.platforms.is_empty() {
+            ui.add_space(NARROW_BUTTON_GAP);
+            platforms_row(ui, details, svc, theme);
         }
 
         ui.add_space(NARROW_GAP);
