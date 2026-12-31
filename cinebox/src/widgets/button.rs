@@ -3,8 +3,8 @@
 //! Never call [`egui::Button::fill`]: it freezes the background and kills hover.
 
 use egui::{
-    Atom, AtomLayoutResponse, Color32, CornerRadius, CursorIcon, FontId, Id, IntoAtoms, Response, RichText, Sense,
-    Stroke, Ui, Vec2, WidgetInfo, WidgetType, vec2,
+    Atom, AtomLayoutResponse, Atoms, Color32, CornerRadius, CursorIcon, FontId, Id, Image, IntoAtoms, Response,
+    RichText, Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType, vec2,
 };
 use egui_material_icons::MaterialIcon;
 
@@ -318,6 +318,28 @@ pub(crate) fn label_icon(ui: &mut Ui, theme: &Theme, label: &str, icon: Material
         icon.rich_text().size(theme.text_icon).color(fg),
         Atom::grow(),
     );
+
+    add_named(ui, theme, atoms, opts, Some(label)).clicked()
+}
+
+/// A removable chip with an optional logo on the left of its label.
+pub(crate) struct LogoLabel<'a> {
+    pub logo: Option<Image<'a>>,
+    pub label: &'a str,
+    pub icon: MaterialIcon,
+}
+
+pub(crate) fn logo_label_icon(ui: &mut Ui, theme: &Theme, face: LogoLabel<'_>, opts: Opts) -> bool {
+    let LogoLabel { logo, label, icon } = face;
+    let fg = foreground(theme, opts.tone);
+    let mut atoms = Atoms::default();
+    atoms.push_right(Atom::grow());
+    if let Some(logo) = logo {
+        atoms.push_right(logo);
+    }
+    atoms.push_right(label_text(theme, label, fg, &opts));
+    atoms.push_right(icon.rich_text().size(theme.text_icon).color(fg));
+    atoms.push_right(Atom::grow());
 
     add_named(ui, theme, atoms, opts, Some(label)).clicked()
 }

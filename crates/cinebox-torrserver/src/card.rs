@@ -253,6 +253,7 @@ mod tests {
             genre_ids: vec![18, 10765],
             genres: Vec::new(),
             countries: Vec::new(),
+            platforms: Vec::new(),
             poster_path: Some(String::from("/poster.jpg")),
             backdrop_path: Some(String::from("/backdrop.jpg")),
             directors: Vec::new(),

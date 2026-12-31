@@ -41,6 +41,14 @@ pub struct CreditPerson {
     pub profile_path: Option<String>,
 }
 
+/// Streaming service or TV network shown on a media card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MediaPlatform {
+    pub id: u32,
+    pub name: String,
+    pub logo_path: Option<String>,
+}
+
 /// Full movie/TV card
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MediaDetails {
@@ -66,6 +74,9 @@ pub struct MediaDetails {
     pub genre_ids: Vec<u32>,
     pub genres: Vec<String>,
     pub countries: Vec<String>,
+    /// Streaming services for the viewer's region; series fall back to their TV networks.
+    #[serde(default)]
+    pub platforms: Vec<MediaPlatform>,
     pub poster_path: Option<String>,
     pub backdrop_path: Option<String>,
     pub directors: Vec<CreditPerson>,
@@ -129,6 +140,10 @@ impl MediaDetails {
         let people = self.directors.iter().chain(self.cast.iter());
         for person in people {
             push_path(&mut paths, person.profile_path.as_deref());
+        }
+
+        for platform in &self.platforms {
+            push_path(&mut paths, platform.logo_path.as_deref());
         }
 
         let items = self.collection.iter().chain(&self.recommendations).chain(&self.similar);
@@ -292,6 +307,7 @@ mod tests {
             genre_ids: Vec::new(),
             genres: vec![String::from("Sci-Fi"), String::from("Adventure")],
             countries: vec![String::from("United States")],
+            platforms: Vec::new(),
             poster_path: None,
             backdrop_path: None,
             directors: Vec::new(),
@@ -332,6 +348,7 @@ mod tests {
             genre_ids: Vec::new(),
             genres: Vec::new(),
             countries: Vec::new(),
+            platforms: Vec::new(),
             poster_path: None,
             backdrop_path: None,
             directors: Vec::new(),

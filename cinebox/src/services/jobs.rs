@@ -8,8 +8,8 @@ mod torrserver_sync;
 mod youtube;
 
 pub(crate) use catalog::{
-    cached_section, load_catalog_page, load_discover_page, load_home, load_media, load_person, load_search_page,
-    load_section,
+    cached_section, load_brand_logos, load_catalog_page, load_discover_page, load_home, load_media, load_person,
+    load_search_page, load_section,
 };
 pub(crate) use health::{ping_parser, ping_tmdb, ping_torrserver, probe_tmdb_proxy, speed_test};
 pub(crate) use skip::{fetch_skip_choices, fetch_skip_segments, save_skip_choice, skip_cache_id};

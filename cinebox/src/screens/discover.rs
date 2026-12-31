@@ -1,10 +1,14 @@
-//! Discover: a TMDB `discover` grid scoped to one section, with genre, country, decade, rating, and sort filters.
+//! Discover: a TMDB `discover` grid scoped to one section, with genre, country, platform, studio, decade, rating,
+//! and sort filters.
 
 mod countries;
 
-use cinebox_core::{MediaKind, Section, UiLanguage};
-use cinebox_tmdb::{Date, DiscoverQuery, DiscoverSort, genres_for, tv_status};
-use egui::{Align, Color32, Layout, Rect, RichText, Sense, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
+use cinebox_core::{MediaKind, Section, UiLanguage, tmdb_image_url};
+use cinebox_tmdb::{
+    BrandLogos, Date, DiscoverQuery, DiscoverSort, PLATFORMS, Platform, STUDIOS, Studio, genres_for, tv_status,
+};
+use egui::{Align, Color32, Image, Layout, Rect, RichText, Sense, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
+use egui_async::Bind;
 use egui_material_icons::icons::{ICON_CLOSE, ICON_REFRESH, ICON_TUNE};
 use rust_i18n::t;
 
@@ -13,6 +17,7 @@ use crate::app::nav::NavAction;
 use crate::platform;
 use crate::screens::paged::{GridView, PagedGrid};
 use crate::services::Services;
+use crate::services::images::ImageCache;
 use crate::services::jobs;
 use crate::theme::Theme;
 use crate::widgets::button::{self, Opts};
@@ -28,6 +33,15 @@ const RATINGS: [u8; 3] = [6, 7, 8];
 const RATING_FILTER_MIN_VOTES: u32 = 50;
 const TOGGLE_W: f32 = 44.0;
 const TOGGLE_H: f32 = 26.0;
+/// Max logo box in the filter chips; wide studio wordmarks fit beside the label.
+const FILTER_LOGO: Vec2 = vec2(32.0, 16.0);
+
+/// Logo textures available to the filter chips.
+#[derive(Clone, Copy)]
+struct BrandLook<'a> {
+    images: &'a ImageCache,
+    logos: Option<&'a BrandLogos>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Decade {
@@ -67,6 +81,12 @@ fn supports_completed(section: Section, kind: MediaKind) -> bool {
     kind == MediaKind::Tv && matches!(section, Section::Tv | Section::Anime)
 }
 
+/// TMDB takes one watch region per request. Russian catalogues only list local services,
+/// so use RU only when every chosen platform is Russian; otherwise US.
+fn movie_watch_region(platforms: &[Platform]) -> &'static str {
+    if platforms.iter().all(|platform| platform.region == "RU") { "RU" } else { "US" }
+}
+
 /// User-chosen filters. Section scoping (animation, anime language) is added by [`Self::query`].
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct DiscoverFilters {
@@ -76,6 +96,8 @@ pub(crate) struct DiscoverFilters {
     pub min_vote: Option<u8>,
     pub countries: Vec<&'static str>,
     pub country_mode: CountryMode,
+    pub platforms: Vec<Platform>,
+    pub studios: Vec<Studio>,
     pub completed_only: bool,
     pub hide_watched: bool,
     pub sort: DiscoverSort,
@@ -90,6 +112,8 @@ impl DiscoverFilters {
             min_vote: None,
             countries: Vec::new(),
             country_mode: CountryMode::Include,
+            platforms: Vec::new(),
+            studios: Vec::new(),
             completed_only: false,
             hide_watched: false,
             sort: DiscoverSort::Popular,
@@ -123,6 +147,18 @@ impl DiscoverFilters {
             }
         }
 
+        if !self.platforms.is_empty() {
+            match self.kind {
+                MediaKind::Tv => query.networks.extend(self.platforms.iter().map(|platform| platform.network_id)),
+                MediaKind::Movie | MediaKind::Person => {
+                    query.watch_providers.extend(self.platforms.iter().map(|platform| platform.provider_id));
+                    query.watch_region = Some(movie_watch_region(&self.platforms));
+                }
+            }
+        }
+
+        query.companies.extend(self.studios.iter().flat_map(|studio| studio.company_ids.iter().copied()));
+
         if self.completed_only && supports_completed(section, self.kind) {
             query.tv_status = Some(tv_status::ENDED);
         }
@@ -137,6 +173,8 @@ impl DiscoverFilters {
             + usize::from(self.decade.is_some())
             + usize::from(self.min_vote.is_some())
             + usize::from(!self.countries.is_empty())
+            + usize::from(!self.platforms.is_empty())
+            + usize::from(!self.studios.is_empty())
             + usize::from(self.completed_only && supports_completed(section, self.kind))
             + usize::from(self.hide_watched)
     }
@@ -170,6 +208,7 @@ pub(crate) struct DiscoverScreen {
     drawer: Overlay,
     lang: Option<UiLanguage>,
     is_scroll_reset: bool,
+    logos: Bind<BrandLogos, jobs::JobError>,
 }
 
 impl Default for DiscoverScreen {
@@ -181,6 +220,7 @@ impl Default for DiscoverScreen {
             drawer: Overlay::default(),
             lang: None,
             is_scroll_reset: false,
+            logos: Bind::new(true),
         }
     }
 }
@@ -227,8 +267,20 @@ impl DiscoverScreen {
             self.grid.items.retain(|item| !svc.is_hidden_watched(item.kind, item.id));
         }
 
+        let need_logos =
+            self.drawer.is_open() || !self.filters.platforms.is_empty() || !self.filters.studios.is_empty();
+        let brand_logos = if need_logos {
+            self.logos
+                .read_or_request(|| jobs::load_brand_logos(svc.tmdb_ctx(), svc.db.clone()))
+                .and_then(|result| result.as_ref().ok())
+                .cloned()
+        } else {
+            None
+        };
+
         let before = self.filters.clone();
         let filters = &mut self.filters;
+        let look = BrandLook { images: &svc.images, logos: brand_logos.as_ref() };
 
         let drawer = &mut self.drawer;
         let view = GridView {
@@ -242,7 +294,7 @@ impl DiscoverScreen {
         let mut close_requested = false;
 
         overlay.paint(ui, theme, "cinebox-discover-filters", |ui, theme| {
-            close_requested = filters_drawer(ui, section, &mut self.filters, theme);
+            close_requested = filters_drawer(ui, section, &mut self.filters, look, theme);
         });
 
         self.drawer = overlay;
@@ -272,6 +324,7 @@ impl super::LiveTmdb for DiscoverScreen {
     fn forget_live(&mut self) {
         self.lang = None;
         self.grid.reset();
+        self.logos.clear();
     }
 }
 
@@ -431,7 +484,13 @@ pub(super) fn sort_combo(ui: &mut Ui, theme: &Theme, sort: &mut DiscoverSort, ki
     changed
 }
 
-fn filters_drawer(ui: &mut Ui, section: Section, filters: &mut DiscoverFilters, theme: &Theme) -> bool {
+fn filters_drawer(
+    ui: &mut Ui,
+    section: Section,
+    filters: &mut DiscoverFilters,
+    look: BrandLook<'_>,
+    theme: &Theme,
+) -> bool {
     let is_compact = platform::compact(ui.ctx()).is_some();
     let control_h = if is_compact { button::TOUCH_H } else { combo::HEIGHT };
     let mut close = false;
@@ -502,6 +561,14 @@ fn filters_drawer(ui: &mut Ui, section: Section, filters: &mut DiscoverFilters, 
         country_filter(ui, theme, filters);
 
         section_divider(ui, theme);
+        section_label(ui, theme, t!("discover.platforms").as_ref());
+        platform_filter(ui, theme, filters, look);
+
+        section_divider(ui, theme);
+        section_label(ui, theme, t!("discover.studios").as_ref());
+        studio_filter(ui, theme, filters, look);
+
+        section_divider(ui, theme);
         section_label(ui, theme, t!("discover.additional").as_ref());
         if supports_completed(section, filters.kind) {
             let completed = t!("discover.only_completed");
@@ -548,6 +615,91 @@ fn selected_country_chips(ui: &mut Ui, theme: &Theme, countries: &mut Vec<&'stat
 
     if let Some(code) = remove {
         countries.retain(|item| *item != code);
+    }
+}
+
+fn platform_name(platform: Platform) -> String {
+    match platform.id {
+        "kinopoisk" => t!("discover.platform_kinopoisk").into_owned(),
+        "ivi" => t!("discover.platform_ivi").into_owned(),
+        _ => platform.name.to_owned(),
+    }
+}
+
+fn platform_logo(look: BrandLook<'_>, platform: Platform) -> Option<Image<'_>> {
+    let path = look.logos?.platform_logo(platform)?;
+    let url = tmdb_image_url(Some(path), "w185")?;
+
+    chips::logo_image(look.images.slot(Some(url.as_str())), FILTER_LOGO)
+}
+
+fn studio_logo(look: BrandLook<'_>, studio: Studio) -> Option<Image<'_>> {
+    let path = look.logos?.studio_logo(studio)?;
+    let url = tmdb_image_url(Some(path), "w185")?;
+
+    chips::logo_image(look.images.slot(Some(url.as_str())), FILTER_LOGO)
+}
+
+fn removable_brand_chip(ui: &mut Ui, theme: &Theme, logo: Option<Image<'_>>, label: &str) -> bool {
+    let pad_y = button::icon_label_pad_y(ui, theme, ICON_CLOSE, button::CHIP_H);
+    let opts = Opts::secondary(vec2(button::CHIP_MIN_W, button::CHIP_H)).pill().pad_y(pad_y).medium();
+    let face = button::LogoLabel { logo, label, icon: ICON_CLOSE };
+
+    button::logo_label_icon(ui, theme, face, opts)
+}
+
+fn platform_filter(ui: &mut Ui, theme: &Theme, filters: &mut DiscoverFilters, look: BrandLook<'_>) {
+    let choices = Choices { options: PLATFORMS, label: |platform: Platform| platform_name(platform) };
+    let any = t!("discover.all_platforms");
+    let closed = multiselect::Closed { id: "discover-platform", any_label: Some(any.as_ref()) };
+    multiselect::show_with_logo(ui, theme, closed, &mut filters.platforms, choices, |platform| {
+        platform_logo(look, platform)
+    });
+
+    if filters.platforms.is_empty() {
+        return;
+    }
+
+    ui.add_space(2.0);
+    let mut remove = None;
+    chips::row(ui, |ui| {
+        for &platform in &filters.platforms {
+            let logo = platform_logo(look, platform);
+            let name = platform_name(platform);
+            if removable_brand_chip(ui, theme, logo, &name) {
+                remove = Some(platform);
+            }
+        }
+    });
+
+    if let Some(platform) = remove {
+        filters.platforms.retain(|item| *item != platform);
+    }
+}
+
+fn studio_filter(ui: &mut Ui, theme: &Theme, filters: &mut DiscoverFilters, look: BrandLook<'_>) {
+    let choices = Choices { options: STUDIOS, label: |studio: Studio| studio.name.to_owned() };
+    let any = t!("discover.all_studios");
+    let closed = multiselect::Closed { id: "discover-studio", any_label: Some(any.as_ref()) };
+    multiselect::show_with_logo(ui, theme, closed, &mut filters.studios, choices, |studio| studio_logo(look, studio));
+
+    if filters.studios.is_empty() {
+        return;
+    }
+
+    ui.add_space(2.0);
+    let mut remove = None;
+    chips::row(ui, |ui| {
+        for &studio in &filters.studios {
+            let logo = studio_logo(look, studio);
+            if removable_brand_chip(ui, theme, logo, studio.name) {
+                remove = Some(studio);
+            }
+        }
+    });
+
+    if let Some(studio) = remove {
+        filters.studios.retain(|item| *item != studio);
     }
 }
 
@@ -615,6 +767,20 @@ fn optional_chips<T: Copy + PartialEq>(
 mod tests {
     use super::*;
     use cinebox_tmdb::genre;
+
+    fn platform(name: &str) -> Platform {
+        match PLATFORMS.iter().find(|platform| platform.name == name) {
+            Some(platform) => *platform,
+            None => panic!("platform {name}"),
+        }
+    }
+
+    fn studio(name: &str) -> Studio {
+        match STUDIOS.iter().find(|studio| studio.name == name) {
+            Some(studio) => *studio,
+            None => panic!("studio {name}"),
+        }
+    }
 
     mod fit_kind {
         use super::*;
@@ -702,6 +868,15 @@ mod tests {
         }
 
         #[test]
+        fn counts_platforms_and_studios() {
+            let mut filters = DiscoverFilters::new(MediaKind::Movie);
+            filters.platforms = vec![platform("Netflix"), platform("Okko")];
+            filters.studios = vec![studio("Pixar"), studio("A24")];
+
+            assert_eq!(filters.filter_count(Section::Movies), 2);
+        }
+
+        #[test]
         fn counts_additional_toggles() {
             let mut filters = DiscoverFilters::new(MediaKind::Tv);
             filters.completed_only = true;
@@ -731,6 +906,8 @@ mod tests {
             filters.min_vote = Some(8);
             filters.countries = vec!["US", "GB"];
             filters.country_mode = CountryMode::Exclude;
+            filters.platforms = vec![platform("Netflix")];
+            filters.studios = vec![studio("Pixar")];
             filters.completed_only = true;
             filters.hide_watched = true;
             filters.sort = DiscoverSort::Newest;
@@ -818,6 +995,50 @@ mod tests {
             let query = filters.query(Section::Movies);
 
             assert_eq!(query.tv_status, None);
+        }
+
+        #[test]
+        fn movie_platforms_send_watch_providers_and_region() {
+            let mut filters = DiscoverFilters::new(MediaKind::Movie);
+            filters.platforms = vec![platform("Netflix"), platform("Okko")];
+
+            let query = filters.query(Section::Movies);
+
+            assert_eq!(query.watch_providers, vec![8, 523]);
+            assert_eq!(query.watch_region, Some("US"));
+            assert_eq!(query.networks, [] as [u32; 0]);
+        }
+
+        #[test]
+        fn russian_platforms_use_the_russian_region() {
+            let mut filters = DiscoverFilters::new(MediaKind::Movie);
+            filters.platforms = vec![platform("Kinopoisk"), platform("Ivi")];
+
+            let query = filters.query(Section::Movies);
+
+            assert_eq!(query.watch_region, Some("RU"));
+        }
+
+        #[test]
+        fn tv_platforms_send_networks() {
+            let mut filters = DiscoverFilters::new(MediaKind::Tv);
+            filters.platforms = vec![platform("Netflix"), platform("Max / HBO")];
+
+            let query = filters.query(Section::Tv);
+
+            assert_eq!(query.networks, vec![213, 49]);
+            assert_eq!(query.watch_providers, [] as [u32; 0]);
+            assert_eq!(query.watch_region, None);
+        }
+
+        #[test]
+        fn studios_send_all_company_ids() {
+            let mut filters = DiscoverFilters::new(MediaKind::Movie);
+            filters.studios = vec![studio("DC"), studio("Pixar")];
+
+            let query = filters.query(Section::Movies);
+
+            assert_eq!(query.companies, vec![9993, 128_064, 3]);
         }
     }
 }

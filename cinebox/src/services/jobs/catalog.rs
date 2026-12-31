@@ -5,17 +5,20 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cinebox_core::{
-    CacheKey, CatalogItem, HOME_FAST_TTL, HOME_SLOW_TTL, HomeCatalog, HomeRow, HomeRowId, KIND_HOME, KIND_MEDIA,
-    KIND_PERSON, MediaDetails, MediaKind, PersonDetails, RECENT_ROW_LIMIT, Section, Store, TmdbId, language_key,
-    media_cache_id, person_cache_id, poster_paths,
+    CacheKey, CatalogItem, HOME_FAST_TTL, HOME_SLOW_TTL, HomeCatalog, HomeRow, HomeRowId, KIND_CONFIG, KIND_HOME,
+    KIND_MEDIA, KIND_PERSON, MediaDetails, MediaKind, PersonDetails, RECENT_ROW_LIMIT, Section, Store, TmdbId,
+    language_key, media_cache_id, person_cache_id, poster_paths,
 };
 use cinebox_tmdb::{
-    DiscoverQuery, SectionRow, ShelfId, ShelfRow, fetch_catalog_page, fetch_discover_page, fetch_home, fetch_media,
-    fetch_person, fetch_search_page, fetch_section, section_rows,
+    BrandLogos, DiscoverQuery, SectionRow, ShelfId, ShelfRow, fetch_brand_logos, fetch_catalog_page,
+    fetch_discover_page, fetch_home, fetch_media, fetch_person, fetch_search_page, fetch_section, section_rows,
 };
 use tracing::warn;
 
 use super::{JobError, TmdbCtx};
+
+const BRAND_LOGOS_CACHE_ID: &str = "filter-brands";
+const BRAND_LOGOS_TTL: Duration = Duration::from_hours(168);
 
 pub(crate) async fn load_catalog_page(
     tmdb: TmdbCtx,
@@ -46,6 +49,27 @@ pub(crate) async fn load_discover_page(
 
 fn hide_watched(items: &mut Vec<CatalogItem>, watched: &HashSet<(MediaKind, TmdbId)>) {
     items.retain(|item| !watched.contains(&(item.kind, item.id)));
+}
+
+/// Logos for the discover filter presets, cached for a week.
+pub(crate) async fn load_brand_logos(tmdb: TmdbCtx, db: Option<Arc<Store>>) -> Result<BrandLogos, JobError> {
+    let key = CacheKey { language: "", kind: KIND_CONFIG, id: BRAND_LOGOS_CACHE_ID };
+    if let Some(db) = db.as_deref() {
+        let cached = db.get_json::<BrandLogos>(key).await.ok().flatten().filter(|hit| hit.is_fresh(BRAND_LOGOS_TTL));
+        if let Some(hit) = cached {
+            return Ok(hit.value);
+        }
+    }
+
+    let logos = tmdb.note(fetch_brand_logos(tmdb.api()?, &tmdb.net).await)?;
+    if let Some(db) = &db {
+        let paths = logos.logo_paths();
+        if let Err(error) = db.put_json(key, &logos, &paths).await {
+            warn!(%error, "failed to persist brand logos");
+        }
+    }
+
+    Ok(logos)
 }
 
 /// Section hub from disk. `fresh` is true when every remote shelf is within its TTL.

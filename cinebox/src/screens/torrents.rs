@@ -757,6 +757,7 @@ mod tests {
             genre_ids: Vec::new(),
             genres: Vec::new(),
             countries: Vec::new(),
+            platforms: Vec::new(),
             poster_path: None,
             backdrop_path: None,
             directors: Vec::new(),
