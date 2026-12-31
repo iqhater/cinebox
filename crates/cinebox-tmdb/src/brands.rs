@@ -33,9 +33,15 @@ pub const PLATFORMS: &[Platform] = &[
     Platform { id: "prime_video", name: "Prime Video", provider_id: 119, network_id: 1024, region: "US" },
     Platform { id: "disney", name: "Disney+", provider_id: 337, network_id: 2739, region: "US" },
     Platform { id: "hulu", name: "Hulu", provider_id: 15, network_id: 453, region: "US" },
-    Platform { id: "kinopoisk", name: "Kinopoisk", provider_id: 521, network_id: 3827, region: "RU" },
-    Platform { id: "ivi", name: "Ivi", provider_id: 522, network_id: 3923, region: "RU" },
-    Platform { id: "okko", name: "Okko", provider_id: 523, network_id: 3871, region: "RU" },
+    Platform { id: "paramount_plus", name: "Paramount+", provider_id: 531, network_id: 4330, region: "US" },
+    Platform { id: "peacock", name: "Peacock", provider_id: 386, network_id: 3353, region: "US" },
+    Platform { id: "crunchyroll", name: "Crunchyroll", provider_id: 283, network_id: 1112, region: "US" },
+    Platform { id: "starz", name: "Starz", provider_id: 43, network_id: 318, region: "US" },
+    Platform { id: "amc_plus", name: "AMC+", provider_id: 526, network_id: 174, region: "US" },
+    Platform { id: "youtube_premium", name: "YouTube Premium", provider_id: 188, network_id: 247, region: "US" },
+    Platform { id: "kinopoisk", name: "Kinopoisk", provider_id: 117, network_id: 3827, region: "RU" },
+    Platform { id: "ivi", name: "Ivi", provider_id: 113, network_id: 3923, region: "RU" },
+    Platform { id: "okko", name: "Okko", provider_id: 115, network_id: 3871, region: "RU" },
 ];
 
 /// A studio preset: TMDB production company ids, any of which matches.
@@ -109,29 +115,10 @@ struct CompanyBody {
     logo_path: Option<String>,
 }
 
-/// Provider logos for every platform preset, from TMDB's movie watch provider lists.
+/// Provider logos for every platform preset, from TMDB's full movie watch provider list.
 async fn fetch_provider_logos(api: &Api, net: &NetConfig) -> Result<HashMap<u32, String>, Error> {
-    let (us, ru) =
-        futures_util::future::join(fetch_provider_region(api, net, "US"), fetch_provider_region(api, net, "RU")).await;
-
-    let mut logos = HashMap::new();
-    match (us, ru) {
-        (Ok(us), Ok(ru)) => {
-            logos.extend(us);
-            logos.extend(ru);
-            Ok(logos)
-        }
-        (Ok(us), Err(_)) => Ok(us),
-        (Err(_), Ok(ru)) => Ok(ru),
-        (Err(error), Err(_)) => Err(error),
-    }
-}
-
-async fn fetch_provider_region(api: &Api, net: &NetConfig, region: &str) -> Result<HashMap<u32, String>, Error> {
     let url = api.url("watch/providers/movie");
-    let body: ProviderListBody =
-        send_json(net, |client| api.get(client, &url).query(&[("watch_region", region)]).timeout(REQUEST_TIMEOUT))
-            .await?;
+    let body: ProviderListBody = send_json(net, |client| api.get(client, &url).timeout(REQUEST_TIMEOUT)).await?;
 
     Ok(provider_logos_from(body))
 }
@@ -167,11 +154,11 @@ async fn fetch_company_logo(api: &Api, net: &NetConfig, id: u32) -> Option<(u32,
     Some((id, path))
 }
 
-/// Logos for the filter presets: watch providers in US/RU lists and production companies.
+/// Logos for the filter presets: movie watch providers and production companies.
 ///
 /// # Errors
 ///
-/// HTTP failures when neither provider list answers; company logos are optional.
+/// HTTP failures when the provider list does not answer; company logos are optional.
 pub async fn fetch_brand_logos(api: &Api, net: &NetConfig) -> Result<BrandLogos, Error> {
     let (providers, companies) =
         futures_util::future::join(fetch_provider_logos(api, net), fetch_company_logos(api, net)).await;
@@ -224,16 +211,16 @@ mod tests {
             results: Some(vec![
                 ProviderRaw { provider_id: Some(8), logo_path: Some(String::from("/netflix.png")) },
                 ProviderRaw { provider_id: Some(2), logo_path: Some(String::from("/apple.png")) },
-                ProviderRaw { provider_id: Some(521), logo_path: Some(String::from("kinopoisk.png")) },
-                ProviderRaw { provider_id: Some(522), logo_path: None },
+                ProviderRaw { provider_id: Some(117), logo_path: Some(String::from("kinopoisk.png")) },
+                ProviderRaw { provider_id: Some(113), logo_path: None },
             ]),
         };
 
         let logos = provider_logos_from(body);
 
         assert_eq!(logos.get(&8).map(String::as_str), Some("/netflix.png"));
-        assert_eq!(logos.get(&521).map(String::as_str), Some("/kinopoisk.png"));
+        assert_eq!(logos.get(&117).map(String::as_str), Some("/kinopoisk.png"));
         assert!(!logos.contains_key(&2));
-        assert!(!logos.contains_key(&522));
+        assert!(!logos.contains_key(&113));
     }
 }

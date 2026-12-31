@@ -562,13 +562,21 @@ fn platforms_row(ui: &mut Ui, details: &MediaDetails, svc: &Services, theme: &Th
     }
 
     chips::row(ui, |ui| {
-        let label = t!("media.platforms");
-        ui.label(text::medium(theme, format!("{label}:"), theme.text_body, theme.muted_bright));
+        platform_label(ui, theme, t!("media.platforms").as_ref());
         for platform in &details.platforms {
             let url = tmdb_image_url(platform.logo_path.as_deref(), "w185");
             platform_chip(ui, theme, svc.images.slot(url.as_deref()), &platform.name);
         }
     });
+}
+
+/// The label takes the chip height so it centers beside the platform badges.
+fn platform_label(ui: &mut Ui, theme: &Theme, label: &str) {
+    let font = theme.medium_font(theme.text_body);
+    let galley = ui.painter().layout_no_wrap(format!("{label}:"), font, theme.muted_bright);
+    let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x, PLATFORM_CHIP_H), Sense::hover());
+    let pos = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
+    ui.painter().galley(pos, galley, theme.muted_bright);
 }
 
 fn platform_chip(ui: &mut Ui, theme: &Theme, logo: ImageSlot<'_>, label: &str) {

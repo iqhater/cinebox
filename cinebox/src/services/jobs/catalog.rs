@@ -17,7 +17,7 @@ use tracing::warn;
 
 use super::{JobError, TmdbCtx};
 
-const BRAND_LOGOS_CACHE_ID: &str = "filter-brands";
+const BRAND_LOGOS_CACHE_ID: &str = "filter-brands-2";
 const BRAND_LOGOS_TTL: Duration = Duration::from_hours(168);
 
 pub(crate) async fn load_catalog_page(

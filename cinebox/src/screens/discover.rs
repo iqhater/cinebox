@@ -618,14 +618,6 @@ fn selected_country_chips(ui: &mut Ui, theme: &Theme, countries: &mut Vec<&'stat
     }
 }
 
-fn platform_name(platform: Platform) -> String {
-    match platform.id {
-        "kinopoisk" => t!("discover.platform_kinopoisk").into_owned(),
-        "ivi" => t!("discover.platform_ivi").into_owned(),
-        _ => platform.name.to_owned(),
-    }
-}
-
 fn platform_logo(look: BrandLook<'_>, platform: Platform) -> Option<Image<'_>> {
     let path = look.logos?.platform_logo(platform)?;
     let url = tmdb_image_url(Some(path), "w185")?;
@@ -649,7 +641,7 @@ fn removable_brand_chip(ui: &mut Ui, theme: &Theme, logo: Option<Image<'_>>, lab
 }
 
 fn platform_filter(ui: &mut Ui, theme: &Theme, filters: &mut DiscoverFilters, look: BrandLook<'_>) {
-    let choices = Choices { options: PLATFORMS, label: |platform: Platform| platform_name(platform) };
+    let choices = Choices { options: PLATFORMS, label: |platform: Platform| platform.name.to_owned() };
     let any = t!("discover.all_platforms");
     let closed = multiselect::Closed { id: "discover-platform", any_label: Some(any.as_ref()) };
     multiselect::show_with_logo(ui, theme, closed, &mut filters.platforms, choices, |platform| {
@@ -665,8 +657,7 @@ fn platform_filter(ui: &mut Ui, theme: &Theme, filters: &mut DiscoverFilters, lo
     chips::row(ui, |ui| {
         for &platform in &filters.platforms {
             let logo = platform_logo(look, platform);
-            let name = platform_name(platform);
-            if removable_brand_chip(ui, theme, logo, &name) {
+            if removable_brand_chip(ui, theme, logo, platform.name) {
                 remove = Some(platform);
             }
         }
@@ -1004,7 +995,7 @@ mod tests {
 
             let query = filters.query(Section::Movies);
 
-            assert_eq!(query.watch_providers, vec![8, 523]);
+            assert_eq!(query.watch_providers, vec![8, 115]);
             assert_eq!(query.watch_region, Some("US"));
             assert_eq!(query.networks, [] as [u32; 0]);
         }

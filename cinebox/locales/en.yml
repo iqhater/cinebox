@@ -499,8 +499,6 @@ discover:
   country_exclude: "Exclude"
   platforms: "Streaming & networks"
   all_platforms: "All platforms"
-  platform_kinopoisk: "Kinopoisk"
-  platform_ivi: "Ivi"
   studios: "Studios"
   all_studios: "All studios"
   decade_n: "%{year}s"
