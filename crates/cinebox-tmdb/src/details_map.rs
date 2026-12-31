@@ -122,6 +122,7 @@ pub(crate) fn media_from_body(
             genres: names(genre_rows.into_iter().filter_map(|g| g.name)),
             countries,
             platforms,
+            platforms_loaded: true,
             poster_path: nonempty(body.poster_path),
             backdrop_path: nonempty(body.backdrop_path),
             directors,

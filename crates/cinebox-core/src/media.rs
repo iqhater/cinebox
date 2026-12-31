@@ -154,6 +154,9 @@ pub struct MediaDetails {
     /// Streaming services for the viewer's region; series fall back to their TV networks.
     #[serde(default)]
     pub platforms: Vec<MediaPlatform>,
+    /// Whether `platforms` was filled by a fetch that included watch providers.
+    #[serde(default)]
+    pub platforms_loaded: bool,
     pub poster_path: Option<String>,
     pub backdrop_path: Option<String>,
     pub directors: Vec<CreditPerson>,
@@ -391,6 +394,7 @@ mod tests {
             genres: vec![String::from("Sci-Fi"), String::from("Adventure")],
             countries: vec![String::from("United States")],
             platforms: Vec::new(),
+            platforms_loaded: false,
             poster_path: None,
             backdrop_path: None,
             directors: Vec::new(),
@@ -456,6 +460,7 @@ mod tests {
             genres: Vec::new(),
             countries: Vec::new(),
             platforms: Vec::new(),
+            platforms_loaded: false,
             poster_path: None,
             backdrop_path: None,
             directors: Vec::new(),

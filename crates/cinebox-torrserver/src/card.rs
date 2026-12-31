@@ -254,6 +254,7 @@ mod tests {
             genres: Vec::new(),
             countries: Vec::new(),
             platforms: Vec::new(),
+            platforms_loaded: false,
             poster_path: Some(String::from("/poster.jpg")),
             backdrop_path: Some(String::from("/backdrop.jpg")),
             directors: Vec::new(),
